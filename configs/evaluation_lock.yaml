@@ -1,0 +1,49 @@
+version: 1
+status: locked
+locked_on: 2026-12-19
+
+datasets:
+  - oxford_iiit_pet
+  - eurosat
+
+stream_orders:
+  - random
+  - dirichlet
+
+seeds:
+  - 17
+  - 23
+  - 29
+  - 31
+  - 37
+
+methods:
+  - gated
+  - tda
+
+primary_metrics:
+  - accuracy
+  - ece
+  - brier
+
+secondary_metrics:
+  - macro_f1
+  - adaptation_rate
+  - update_rate
+  - final_prototype_drift
+  - prediction_change_rate
+  - positive_cache_size
+  - negative_cache_size
+
+comparison_unit: dataset_stream_seed
+primary_comparison: tda_minus_gated
+
+confidence_intervals:
+  level: 0.95
+  method: paired_bootstrap
+  resamples: 20000
+  seed: 20261219
+
+target_label_policy: evaluation_only
+threshold_policy: source_calibration_only
+
