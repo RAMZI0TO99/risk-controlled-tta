@@ -1,0 +1,57 @@
+project:
+  name: risk-controlled-tta
+  output_root: results
+  data_root: data/raw
+  seed: 17
+
+model:
+  backend: open_clip
+  name: ViT-B-16
+  pretrained: openai
+  force_quick_gelu: true
+  device: cuda
+  precision: fp16
+  freeze_encoders: true
+
+datasets:
+  pilot:
+    - oxford_iiit_pet
+    - eurosat
+  ood_source: cross_domain_pilot
+  calibration_fraction: 0.15
+  target_fraction: 0.35
+
+stream:
+  orders:
+    - random
+    - class_blocks
+    - dirichlet
+  dirichlet_alpha: 0.3
+  batch_size: 1
+  seed: 17
+
+adaptation:
+  method: gated_anchor_prototype
+  ema_rate: 0.05
+  anchor_cosine_floor: 0.98
+  max_updates_per_class: 64
+  use_augmentation_agreement: true
+  use_ood_gate: true
+  require_prediction_consistency: true
+  shift_quantile: 0.90
+  confidence_quantile: 0.10
+  min_pseudolabel_precision: 0.90
+  agreement_threshold: 1.0
+  ood_quantile: 0.95
+
+evaluation:
+  metrics:
+    - accuracy
+    - macro_f1
+    - ece
+    - brier
+    - latency_ms
+    - gpu_memory_mb
+    - update_count
+    - prototype_drift
+

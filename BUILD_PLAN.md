@@ -1,0 +1,115 @@
+# Build plan
+
+## Objective
+
+Produce a working prototype and a publication-quality evaluation of a
+risk-controlled prototype adaptation policy for vision-language classification.
+The first result must be achievable locally without paid compute.
+
+## Hardware and storage constraints
+
+- Lenovo Legion Pro 7 16IRX9H
+- Intel Core i9-14900HX, 24 cores and 32 logical processors
+- 34 GB system RAM
+- NVIDIA RTX 4080 Laptop GPU, 12,282 MiB reported VRAM
+- Approximately 107 GB free on D: during setup
+- Approximately 24 GB free on C: during setup
+
+All large caches, datasets, model weights, and results must remain on D:. The
+project must avoid downloading the full benchmark until the pilot passes its
+go/no-go gates.
+
+## Current environment
+
+- Python 3.13.5
+- PyTorch 2.7.0+cu128
+- torchvision 0.22.0+cu128
+- open_clip_torch 4.3.0
+- uv 0.12.21
+- Git 2.53.0
+
+CUDA was verified with a matrix multiplication smoke test on the RTX 4080.
+The OpenAI CLIP checkpoint is cached on D: and was loaded successfully. The
+model configuration enables QuickGELU to match the checkpoint metadata.
+
+## Pilot scope
+
+### Data
+
+1. Oxford-IIIT Pet for a fine-grained object-classification pilot
+2. EuroSAT for a distinct remote-sensing visual domain
+3. The other pilot domain as a cross-domain OOD development source
+
+The first pilot will create a fixed, class-aware source calibration split and a
+fixed target stream manifest. It will test random order, class blocks, and a
+Dirichlet class-imbalance stream.
+
+Caltech101 was considered first, but the current torchvision download endpoint
+returned HTTP 404 on this machine. EuroSAT is the replacement because it is
+small enough for local work and provides a genuinely different visual domain.
+
+The initial confidence-only OOD score was rejected after it produced a
+development AUROC of 0.224 on EuroSAT versus Pet. The pilot now uses the
+distance from an image embedding to the nearest known text prototype. This
+raised the EuroSAT-versus-Pet development AUROC to 0.957 in the 500-sample
+check. CIFAR-10 remains a later external OOD check.
+
+### Model and methods
+
+The image and text encoders remain frozen. Image and text features are
+normalized in their shared embedding space.
+
+Methods will be implemented in this order:
+
+1. Frozen zero-shot CLIP
+2. Unconstrained prototype EMA
+3. Anchor-constrained prototype EMA
+4. Reliability-gated anchor-constrained adaptation
+5. External TTA-VLM prototype shifting after compatibility review
+
+The proposed gate will be explicit and auditable. A sample may update the
+prototype only when shift, confidence, augmentation agreement, and OOD checks
+all pass their source-calibrated thresholds.
+
+## Go/no-go gates
+
+1. The frozen baseline runs twice from the same configuration and produces the
+   same predictions.
+2. The pilot records accuracy, macro-F1, ECE, Brier score, latency, memory,
+   update count, and prototype drift.
+3. The adaptation method runs without reading target labels.
+4. A deliberately unsafe unconstrained update demonstrates measurable drift or
+   degradation on at least one stream before the trust-region result is claimed.
+5. Thresholds are locked before held-out evaluation.
+
+## Evaluation policy
+
+The primary claim will be written as a constrained comparison against frozen
+CLIP. Accuracy gains alone are insufficient. The result must report accuracy,
+calibration, OOD behavior, drift, and efficiency together, with per-dataset and
+macro summaries across fixed seeds.
+
+## External benchmark reference
+
+The local reference clone is `external/tta-vlm` at commit
+`bcc735fe49cbd2ab5b683781c41c66e1d3f78589` from 2025-10-26. It supports
+episodic algorithms including `tps` and online algorithms including `tda`, but
+it has no requirements file, uses hard-coded dataset paths, and no license file
+was visible in the snapshot. It will be used as a reference and comparison
+target after a compatibility and licensing review.
+
+## Next implementation order
+
+1. Add configuration loading and run identifiers.
+2. Add dataset manifests and deterministic split generation.
+3. Add frozen zero-shot evaluation.
+4. Add metric logging and reproducibility receipts.
+5. Add prototype adaptation and drift checks.
+6. Add non-IID and OOD stream generators.
+7. Reproduce or wrap one external baseline.
+
+The current pilot already includes class-conditional residual distances, a
+source pseudo-label precision gate, and a prediction-consistency fallback.
+Those safeguards now need verification under corruption and stronger class-
+prior shift.
+
