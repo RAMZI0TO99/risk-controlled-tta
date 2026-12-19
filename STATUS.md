@@ -61,6 +61,28 @@ ordering. Gated accuracy matched frozen accuracy in every case.
 | EuroSAT | JPEG | 0.2813 | 0.1038 | 0.0039 |
 | EuroSAT | Low light | 0.6836 | 0.2606 | 0.0000 |
 
+## TTA-VLM TDA baseline
+
+`src/rctta/tta_vlm_adapter.py` follows the positive and negative cache equations
+in the pinned `external/tta-vlm/online_method/tda.py` implementation. It keeps
+the reference alpha and beta settings for Pets and EuroSAT while removing the
+reference code's hard-coded CUDA calls.
+
+| Dataset | Stream | Method | Accuracy | ECE | Prediction change rate |
+|---|---|---|---:|---:|---:|
+| Oxford-IIIT Pet | Clean | Frozen | 0.8741 | 0.0419 | 0.0000 |
+| Oxford-IIIT Pet | Clean | TDA | 0.8795 | 0.0107 | 0.0376 |
+| EuroSAT | Clean | Frozen | 0.3572 | 0.1130 | 0.0000 |
+| EuroSAT | Clean | TDA | 0.4384 | 0.1781 | 0.5256 |
+| Oxford-IIIT Pet | Blur | Frozen | 0.8261 | 0.0378 | 0.0000 |
+| Oxford-IIIT Pet | Blur | TDA | 0.8411 | 0.0204 | 0.0531 |
+| EuroSAT | Blur | Frozen | 0.1489 | 0.2188 | 0.0000 |
+| EuroSAT | Blur | TDA | 0.1976 | 0.4043 | 0.8230 |
+
+TDA is therefore a useful accuracy baseline with a clear calibration cost on
+EuroSAT. Its high prediction-change rate under EuroSAT blur is a relevant
+failure mode for the paper's reliability comparison.
+
 ## Interpretation
 
 The measurement and reproducibility path works. The initial gated policy was
@@ -85,7 +107,7 @@ non-IID streams.
 
 ## Next actions
 
-1. Run random and Dirichlet stream orders with fixed seeds.
-2. Reproduce one compatible method from the TTA-VLM reference repository.
-3. Lock primary metrics and thresholds before any final held-out evaluation.
+1. Run TDA and the gated method on random and Dirichlet stream orders with
+   fixed seeds.
+2. Lock primary metrics and thresholds before any final held-out evaluation.
 

@@ -6,6 +6,7 @@ from rctta.corruptions import apply_corruption
 from rctta.metrics import classification_metrics
 from rctta.stream_eval import calibrate_gate
 from rctta.streams import make_stream_indices
+from rctta.tta_vlm_adapter import TDAAdapter
 
 
 def test_stream_orders_are_deterministic_and_complete() -> None:
@@ -61,4 +62,13 @@ def test_noise_corruption_is_deterministic() -> None:
     first = apply_corruption(image, "noise", 3, seed=17)
     second = apply_corruption(image, "noise", 3, seed=17)
     assert first.tobytes() == second.tobytes()
+
+
+def test_tda_adapter_populates_positive_cache() -> None:
+    adapter = TDAAdapter("oxford_iiit_pet", num_classes=2)
+    feature = torch.tensor([1.0, 0.0])
+    text_features = torch.tensor([[1.0, 0.0], [0.0, 1.0]])
+    probabilities, decision = adapter.process(feature, text_features, logit_scale=10.0)
+    assert probabilities.shape == (1, 2)
+    assert decision["positive_cache_size"] == 1
 

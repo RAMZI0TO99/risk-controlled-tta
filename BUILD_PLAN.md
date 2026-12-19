@@ -119,3 +119,9 @@ pilot domains. The unconstrained control showed the expected accuracy and
 calibration degradation. Remaining stress work covers random and Dirichlet
 orders with fixed seeds.
 
+The TTA-VLM TDA adapter is now implemented in `src/rctta/tta_vlm_adapter.py`
+with a runnable receipt script at `scripts/run_tta_vlm_baseline.py`. Clean and
+blur comparisons show that TDA can improve accuracy while worsening
+calibration, especially on EuroSAT. This is the intended baseline tradeoff to
+carry into the multi-seed comparison.
+
