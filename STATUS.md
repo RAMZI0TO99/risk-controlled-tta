@@ -106,6 +106,38 @@ keeps adaptation rates low and remains close to the frozen model, which makes
 the comparison a useful accuracy-versus-reliability result rather than a
 single-metric ranking.
 
+## Locked five-seed comparison
+
+The locked evaluation contract in `configs/evaluation_lock.yaml` was applied to
+seeds 17, 23, 29, 31, and 37. The shared-feature runner produced 40 receipts
+for the two datasets and two stream orders. Paired intervals use 20,000
+bootstrap resamples of TDA minus gated differences.
+
+| Dataset | Order | Method | Accuracy mean +/- SD | ECE mean +/- SD | Brier mean +/- SD |
+|---|---|---|---:|---:|---:|
+| Oxford-IIIT Pet | Random | Gated | 0.8741 +/- 0.0000 | 0.0387 +/- 0.0006 | 0.1842 +/- 0.0004 |
+| Oxford-IIIT Pet | Random | TDA | 0.8834 +/- 0.0018 | 0.0226 +/- 0.0019 | 0.1706 +/- 0.0015 |
+| Oxford-IIIT Pet | Dirichlet | Gated | 0.8741 +/- 0.0000 | 0.0402 +/- 0.0006 | 0.1840 +/- 0.0006 |
+| Oxford-IIIT Pet | Dirichlet | TDA | 0.8800 +/- 0.0039 | 0.0134 +/- 0.0027 | 0.1792 +/- 0.0043 |
+| EuroSAT | Random | Gated | 0.3571 +/- 0.0052 | 0.1168 +/- 0.0040 | 0.7588 +/- 0.0032 |
+| EuroSAT | Random | TDA | 0.5036 +/- 0.0211 | 0.1284 +/- 0.0246 | 0.6293 +/- 0.0269 |
+| EuroSAT | Dirichlet | Gated | 0.3571 +/- 0.0052 | 0.1163 +/- 0.0040 | 0.7585 +/- 0.0029 |
+| EuroSAT | Dirichlet | TDA | 0.4546 +/- 0.0347 | 0.1775 +/- 0.0570 | 0.7123 +/- 0.0708 |
+
+Paired TDA-minus-gated intervals are recorded in
+`results/comparison_matrix/17_23_29_31_37_random_dirichlet/paired_intervals.csv`.
+
+| Dataset | Order | Metric | Mean difference | 95% paired CI |
+|---|---|---|---:|---:|
+| Pet | Random | Accuracy | +0.0093 | [+0.0079, +0.0107] |
+| Pet | Random | ECE | -0.0161 | [-0.0180, -0.0146] |
+| Pet | Dirichlet | Accuracy | +0.0059 | [+0.0038, +0.0094] |
+| Pet | Dirichlet | ECE | -0.0268 | [-0.0292, -0.0243] |
+| EuroSAT | Random | Accuracy | +0.1466 | [+0.1341, +0.1628] |
+| EuroSAT | Random | ECE | +0.0116 | [-0.0061, +0.0299] |
+| EuroSAT | Dirichlet | Accuracy | +0.0976 | [+0.0712, +0.1231] |
+| EuroSAT | Dirichlet | ECE | +0.0612 | [+0.0186, +0.1048] |
+
 ## Interpretation
 
 The measurement and reproducibility path works. The initial gated policy was
@@ -130,6 +162,6 @@ non-IID streams.
 
 ## Next actions
 
-1. Lock primary metrics and thresholds before any final held-out evaluation.
-2. Add confidence intervals and paired seed-level significance summaries.
+1. Use the locked matrix for the paper's primary comparison.
+2. Expand the same locked protocol to corruption and OOD contamination streams.
 
