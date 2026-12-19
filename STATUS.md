@@ -138,6 +138,46 @@ Paired TDA-minus-gated intervals are recorded in
 | EuroSAT | Dirichlet | Accuracy | +0.0976 | [+0.0712, +0.1231] |
 | EuroSAT | Dirichlet | ECE | +0.0612 | [+0.0186, +0.1048] |
 
+## Locked corruption and OOD stress matrix
+
+The locked contract was applied without changing the five seeds, stream orders,
+methods, or confidence-interval settings. The stress runner produced 280 rows
+and 280 per-method receipts for two datasets, four severity-3 corruptions, OOD
+contamination at 5%, 10%, and 20%, random and Dirichlet orders, and seeds 17,
+23, 29, 31, and 37. Known-label metrics exclude the synthetic OOD labels.
+
+The table below averages the four corruption scenarios and five seeds. The
+primary paired intervals for each individual scenario and order are in
+`results/stress_matrix/17_23_29_31_37/paired_intervals.csv`.
+
+| Dataset | Order | Method | Accuracy | ECE | Brier |
+|---|---|---|---:|---:|---:|
+| Oxford-IIIT Pet | Random | Gated | 0.8493 | 0.0333 | 0.2198 |
+| Oxford-IIIT Pet | Random | TDA | 0.8604 | 0.0194 | 0.2032 |
+| Oxford-IIIT Pet | Dirichlet | Gated | 0.8493 | 0.0348 | 0.2177 |
+| Oxford-IIIT Pet | Dirichlet | TDA | 0.8565 | 0.0190 | 0.2100 |
+| EuroSAT | Random | Gated | 0.1985 | 0.1993 | 0.9386 |
+| EuroSAT | Random | TDA | 0.2465 | 0.3732 | 1.0422 |
+| EuroSAT | Dirichlet | Gated | 0.1985 | 0.1994 | 0.9387 |
+| EuroSAT | Dirichlet | TDA | 0.2324 | 0.3939 | 1.0806 |
+
+TDA improves all three known-label primary metrics on the Pet corruption
+aggregate. On EuroSAT it improves accuracy while worsening ECE and Brier. The
+same accuracy-versus-calibration tradeoff remains visible in the per-scenario
+paired intervals.
+
+The embedding OOD score is shared by both methods, so its stress summary is a
+seed interval rather than a method difference. Across the five seeds and both
+orders, Pet contamination produced AUROC 0.999787 to 0.999790 with FPR95 below
+0.0011. EuroSAT contamination produced AUROC 0.94231 to 0.94385 with FPR95
+between 0.2467 and 0.2604. The known-label OOD rows show TDA accuracy gains on
+both datasets, with a calibration cost on EuroSAT.
+
+`scripts/run_stress_matrix.py` runs this protocol and
+`scripts/summarize_stress.py` validates the locked row count and writes the
+paired intervals. The raw matrix is in
+`results/stress_matrix/17_23_29_31_37/summary.csv`.
+
 ## Interpretation
 
 The measurement and reproducibility path works. The initial gated policy was
@@ -162,6 +202,7 @@ non-IID streams.
 
 ## Next actions
 
-1. Use the locked matrix for the paper's primary comparison.
-2. Expand the same locked protocol to corruption and OOD contamination streams.
+1. Treat the clean and stress matrices as the current locked baseline.
+2. Add a held-out corruption suite or a third OOD source before making a broad
+   robustness claim.
 

@@ -34,6 +34,18 @@ pytest
 ruff check .
 ```
 
+The locked five-seed stress evaluation can be run with
+
+```powershell
+python scripts\run_stress_matrix.py
+python scripts\summarize_stress.py `
+  --summary results\stress_matrix\17_23_29_31_37\summary.csv `
+  --output results\stress_matrix\17_23_29_31_37\paired_intervals
+```
+
+It writes per-method receipts and the validated stress matrix under
+`results\stress_matrix\17_23_29_31_37`.
+
 No target labels are used during adaptation. Labels are used only for source
 calibration and final evaluation.
 

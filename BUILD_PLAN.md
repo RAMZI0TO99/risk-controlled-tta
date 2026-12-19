@@ -130,6 +130,19 @@ shared-feature comparison runner has completed full Pet and EuroSAT target
 streams for random and Dirichlet orders across seeds 17, 23, 29, 31, and 37.
 Paired bootstrap intervals are written beside the comparison receipts. TDA wins
 accuracy in this matrix, while the gated method retains the safer calibration
-behavior on EuroSAT. The next evaluation step is corruption and OOD expansion
-under this same locked protocol.
+behavior on EuroSAT.
+
+The same locked protocol is now applied to the stress streams. The stress
+runner completed 280 method rows and 280 receipts covering blur, noise, JPEG,
+and low-light corruption at severity 3, plus 5%, 10%, and 20% cross-domain OOD
+contamination. Each scenario uses random and Dirichlet orders and seeds 17, 23,
+29, 31, and 37. Known-label primary metrics and shared embedding OOD metrics
+are summarized in `results/stress_matrix/17_23_29_31_37/paired_intervals.csv`.
+The stress matrix shows a useful split. TDA improves Pet accuracy and
+calibration under corruption and contamination. On EuroSAT it improves
+accuracy while increasing calibration error under corruption and contamination.
+The embedding OOD score remains strong on Pet and moderate on EuroSAT.
+
+The next evaluation step is a held-out corruption suite or a third OOD source,
+while preserving the locked clean and stress matrices as baselines.
 
