@@ -30,12 +30,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--corruption", choices=["none", *CORRUPTIONS], default="none")
     parser.add_argument("--severity", type=int, choices=range(1, 6), default=3)
     parser.add_argument("--ablation", choices=["gated", "no_update", "unconstrained"], default="gated")
+    parser.add_argument("--seed", type=int, default=None)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
     config = load_config(args.config)
+    seed = config["project"]["seed"] if args.seed is None else args.seed
     clip = FrozenCLIP.load(
         model_name=config["model"]["name"],
         pretrained=config["model"]["pretrained"],
@@ -59,7 +61,7 @@ def main() -> int:
                 clip.preprocess,
                 args.corruption,
                 args.severity,
-                config["project"]["seed"],
+                seed,
             )
     else:
         info = load_dataset(args.dataset, config["project"]["data_root"], clip.preprocess)
@@ -67,7 +69,7 @@ def main() -> int:
             info.labels,
             calibration_fraction=config["datasets"]["calibration_fraction"],
             target_fraction=config["datasets"]["target_fraction"],
-            seed=config["project"]["seed"],
+            seed=seed,
         )
         source_dataset = target_dataset = info.dataset
         target_labels = info.labels
@@ -79,7 +81,7 @@ def main() -> int:
                 clip.preprocess,
                 args.corruption,
                 args.severity,
-                config["project"]["seed"],
+                seed,
             )
 
     adaptation = config["adaptation"]
@@ -90,7 +92,7 @@ def main() -> int:
     stream_order = make_stream_indices(
         np.asarray([target_labels[index] for index in target_indices], dtype=np.int64),
         order=args.stream_order,
-        seed=config["stream"]["seed"],
+        seed=seed,
         dirichlet_alpha=config["stream"]["dirichlet_alpha"],
     )
     target_indices = target_indices[stream_order]
@@ -166,7 +168,7 @@ def main() -> int:
     )
     stream_name = args.stream_order
     shift_name = "clean" if args.corruption == "none" else f"{args.corruption}_s{args.severity}"
-    run_name = f"{args.ablation}_{stream_name}_{shift_name}"
+    run_name = f"{args.ablation}_{stream_name}_{shift_name}_seed{seed}"
     output = Path(config["project"]["output_root"]) / "gated" / args.dataset / run_name
     output.mkdir(parents=True, exist_ok=True)
     receipt = {
@@ -175,6 +177,7 @@ def main() -> int:
         "stream_order": args.stream_order,
         "corruption": args.corruption,
         "severity": args.severity if args.corruption != "none" else None,
+        "seed": seed,
         "source_metrics": source_result["metrics"],
         "base_target_metrics": target_result["metrics"],
         "gated_target_metrics": gated["metrics"],

@@ -24,12 +24,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--stream-order", choices=["random", "class_blocks", "dirichlet"], default="random")
     parser.add_argument("--corruption", choices=["none", *CORRUPTIONS], default="none")
     parser.add_argument("--severity", type=int, choices=range(1, 6), default=3)
+    parser.add_argument("--seed", type=int, default=None)
     return parser.parse_args()
 
 
 def main() -> int:
     args = parse_args()
     config = load_config(args.config)
+    seed = config["project"]["seed"] if args.seed is None else args.seed
     cache_dir = Path("D:/Aenv/pro 4/.cache/open_clip")
     clip = FrozenCLIP.load(
         model_name=config["model"]["name"],
@@ -53,7 +55,7 @@ def main() -> int:
                 clip.preprocess,
                 args.corruption,
                 args.severity,
-                config["project"]["seed"],
+                seed,
             )
     else:
         info = load_dataset(args.dataset, config["project"]["data_root"], clip.preprocess)
@@ -61,7 +63,7 @@ def main() -> int:
             info.labels,
             calibration_fraction=config["datasets"]["calibration_fraction"],
             target_fraction=config["datasets"]["target_fraction"],
-            seed=config["project"]["seed"],
+            seed=seed,
         )
         class_names = info.class_names
         dataset = info.dataset
@@ -73,19 +75,19 @@ def main() -> int:
                 clip.preprocess,
                 args.corruption,
                 args.severity,
-                config["project"]["seed"],
+                seed,
             )
     stream = make_stream_indices(
         np.asarray([target_labels[i] for i in target_indices], dtype=np.int64),
         order=args.stream_order,
-        seed=config["stream"]["seed"],
+        seed=seed,
         dirichlet_alpha=config["stream"]["dirichlet_alpha"],
     )
     target_indices = target_indices[stream]
     if args.limit is not None:
         target_indices = target_indices[: args.limit]
     result = evaluate_zero_shot(clip, dataset, target_indices, class_names)
-    run_name = "clean" if args.corruption == "none" else f"{args.corruption}_s{args.severity}"
+    run_name = ("clean" if args.corruption == "none" else f"{args.corruption}_s{args.severity}") + f"_seed{seed}"
     output = Path(config["project"]["output_root"]) / "frozen" / args.dataset / run_name
     write_result(output, result)
     print(result["metrics"])

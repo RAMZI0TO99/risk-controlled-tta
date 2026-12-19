@@ -83,6 +83,29 @@ TDA is therefore a useful accuracy baseline with a clear calibration cost on
 EuroSAT. Its high prediction-change rate under EuroSAT blur is a relevant
 failure mode for the paper's reliability comparison.
 
+## Fixed-seed stream comparison
+
+The shared-feature matrix completed 24 full-target receipts using seeds 17, 23,
+and 29. Every TDA and gated result for a dataset, order, and seed consumed the
+same encoded target features.
+
+| Dataset | Order | Method | Accuracy mean +/- SD | ECE mean +/- SD | Brier mean +/- SD |
+|---|---|---|---:|---:|---:|
+| Oxford-IIIT Pet | Random | Gated | 0.8741 +/- 0.0000 | 0.0383 +/- 0.0002 | 0.1844 +/- 0.0003 |
+| Oxford-IIIT Pet | Random | TDA | 0.8841 +/- 0.0018 | 0.0237 +/- 0.0003 | 0.1697 +/- 0.0009 |
+| Oxford-IIIT Pet | Dirichlet | Gated | 0.8741 +/- 0.0000 | 0.0406 +/- 0.0002 | 0.1837 +/- 0.0002 |
+| Oxford-IIIT Pet | Dirichlet | TDA | 0.8784 +/- 0.0007 | 0.0120 +/- 0.0017 | 0.1805 +/- 0.0014 |
+| EuroSAT | Random | Gated | 0.3581 +/- 0.0048 | 0.1161 +/- 0.0044 | 0.7591 +/- 0.0029 |
+| EuroSAT | Random | TDA | 0.5093 +/- 0.0277 | 0.1233 +/- 0.0320 | 0.6220 +/- 0.0348 |
+| EuroSAT | Dirichlet | Gated | 0.3581 +/- 0.0048 | 0.1149 +/- 0.0033 | 0.7585 +/- 0.0022 |
+| EuroSAT | Dirichlet | TDA | 0.4620 +/- 0.0430 | 0.1712 +/- 0.0645 | 0.7032 +/- 0.0779 |
+
+TDA improves accuracy on every clean stream comparison. Its calibration cost
+is small on Pet and material on EuroSAT under Dirichlet order. The gated method
+keeps adaptation rates low and remains close to the frozen model, which makes
+the comparison a useful accuracy-versus-reliability result rather than a
+single-metric ranking.
+
 ## Interpretation
 
 The measurement and reproducibility path works. The initial gated policy was
@@ -107,7 +130,6 @@ non-IID streams.
 
 ## Next actions
 
-1. Run TDA and the gated method on random and Dirichlet stream orders with
-   fixed seeds.
-2. Lock primary metrics and thresholds before any final held-out evaluation.
+1. Lock primary metrics and thresholds before any final held-out evaluation.
+2. Add confidence intervals and paired seed-level significance summaries.
 

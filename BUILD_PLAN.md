@@ -125,3 +125,9 @@ blur comparisons show that TDA can improve accuracy while worsening
 calibration, especially on EuroSAT. This is the intended baseline tradeoff to
 carry into the multi-seed comparison.
 
+The shared-feature comparison runner has completed full Pet and EuroSAT target
+streams for random and Dirichlet orders across seeds 17, 23, and 29. TDA wins
+accuracy in this development matrix, while the gated method retains the safer
+calibration behavior on EuroSAT. The next evaluation step is to lock primary
+metrics and add paired confidence intervals before expanding the benchmark.
+
