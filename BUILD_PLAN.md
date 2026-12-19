@@ -113,8 +113,9 @@ source pseudo-label precision gate, and a prediction-consistency fallback.
 Those safeguards now need verification under corruption and stronger class-
 prior shift.
 
-The corruption and ablation harness is now implemented. The first full blur
-stream preserved frozen accuracy on both pilot domains, and the unconstrained
-control showed the expected accuracy and calibration degradation. Remaining
-stress work covers noise, JPEG, low-light, random order, and Dirichlet order.
+The corruption and ablation harness is now implemented. The full blur stream
+and bounded noise, JPEG, and low-light checks preserved frozen accuracy on both
+pilot domains. The unconstrained control showed the expected accuracy and
+calibration degradation. Remaining stress work covers random and Dirichlet
+orders with fixed seeds.
 

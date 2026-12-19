@@ -49,6 +49,18 @@ at 0.8516 accuracy and 0.0792 ECE. The unconstrained update fell to 0.8281
 accuracy, rose to 0.1288 ECE, and reached 0.0040 prototype drift. This supports
 keeping the anchor and consistency safeguards in the main method.
 
+The bounded severity-3 checks below use 256 target samples and class-block
+ordering. Gated accuracy matched frozen accuracy in every case.
+
+| Dataset | Corruption | Frozen accuracy | Gated ECE | Adaptation rate |
+|---|---|---:|---:|---:|
+| Oxford-IIIT Pet | Noise | 0.8594 | 0.0865 | 0.0469 |
+| Oxford-IIIT Pet | JPEG | 0.8984 | 0.0820 | 0.0820 |
+| Oxford-IIIT Pet | Low light | 0.9141 | 0.0946 | 0.0820 |
+| EuroSAT | Noise | 0.0781 | 0.3987 | 0.0000 |
+| EuroSAT | JPEG | 0.2813 | 0.1038 | 0.0039 |
+| EuroSAT | Low light | 0.6836 | 0.2606 | 0.0000 |
+
 ## Interpretation
 
 The measurement and reproducibility path works. The initial gated policy was
@@ -73,8 +85,7 @@ non-IID streams.
 
 ## Next actions
 
-1. Add deterministic noise, JPEG, and low-light streams.
-2. Run random and Dirichlet stream orders with fixed seeds.
-3. Reproduce one compatible method from the TTA-VLM reference repository.
-4. Lock primary metrics and thresholds before any final held-out evaluation.
+1. Run random and Dirichlet stream orders with fixed seeds.
+2. Reproduce one compatible method from the TTA-VLM reference repository.
+3. Lock primary metrics and thresholds before any final held-out evaluation.
 
