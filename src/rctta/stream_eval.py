@@ -127,6 +127,7 @@ def evaluate_gated_stream(
     ood_scores: np.ndarray | None = None,
     require_prediction_consistency: bool = True,
     enable_updates: bool = True,
+    metric_mask: np.ndarray | None = None,
 ) -> dict[str, object]:
     state = PrototypeState(torch.from_numpy(text_features).float(), max_updates_per_class)
     gate = ReliabilityGate(
@@ -184,9 +185,11 @@ def evaluate_gated_stream(
         )
 
     probabilities_array = np.asarray(probabilities, dtype=np.float32)
-    metrics = classification_metrics(probabilities_array, targets)
+    metric_mask = np.ones(len(targets), dtype=bool) if metric_mask is None else metric_mask
+    metrics = classification_metrics(probabilities_array[metric_mask], targets[metric_mask])
     metrics.update(
         {
+            "samples": int(metric_mask.sum()),
             "adaptation_rate": float(np.mean([item["adapt"] for item in decisions])),
             "update_rate": float(np.mean([item["updated"] for item in decisions])),
             "final_prototype_drift": state.drift(),

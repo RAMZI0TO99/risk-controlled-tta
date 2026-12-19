@@ -187,6 +187,7 @@ def evaluate_tda_stream(
     targets: np.ndarray,
     text_features: np.ndarray,
     logit_scale: float,
+    metric_mask: np.ndarray | None = None,
 ) -> TDAResult:
     adapter = TDAAdapter(dataset_name, text_features.shape[0])
     text = torch.from_numpy(text_features).float()
@@ -197,10 +198,11 @@ def evaluate_tda_stream(
         probabilities.append(adapted.squeeze(0).numpy())
         decisions.append(decision)
     probability_array = np.asarray(probabilities, dtype=np.float32)
-    metrics = classification_metrics(probability_array, targets)
+    metric_mask = np.ones(len(targets), dtype=bool) if metric_mask is None else metric_mask
+    metrics = classification_metrics(probability_array[metric_mask], targets[metric_mask])
     metrics.update(
         {
-            "samples": len(targets),
+            "samples": int(metric_mask.sum()),
             "positive_cache_size": float(decisions[-1]["positive_cache_size"]) if decisions else 0.0,
             "negative_cache_size": float(decisions[-1]["negative_cache_size"]) if decisions else 0.0,
             "prediction_change_rate": float(
