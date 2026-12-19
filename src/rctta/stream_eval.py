@@ -126,6 +126,7 @@ def evaluate_gated_stream(
     agreements: np.ndarray | None = None,
     ood_scores: np.ndarray | None = None,
     require_prediction_consistency: bool = True,
+    enable_updates: bool = True,
 ) -> dict[str, object]:
     state = PrototypeState(torch.from_numpy(text_features).float(), max_updates_per_class)
     gate = ReliabilityGate(
@@ -160,7 +161,7 @@ def evaluate_gated_stream(
         adapted_prediction = int(adapted_probability.argmax())
         base_prediction = int(base_predictions[index])
         consistent = not require_prediction_consistency or adapted_prediction == base_prediction
-        effective_adapt = decision.adapt and consistent
+        effective_adapt = decision.adapt and consistent and enable_updates
         probabilities.append(adapted_probability if effective_adapt else base_probability)
         update = state.update(
             feature,

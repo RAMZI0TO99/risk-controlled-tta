@@ -2,6 +2,7 @@ import numpy as np
 import torch
 
 from rctta.adaptation import PrototypeState, ReliabilityGate
+from rctta.corruptions import apply_corruption
 from rctta.metrics import classification_metrics
 from rctta.stream_eval import calibrate_gate
 from rctta.streams import make_stream_indices
@@ -51,4 +52,13 @@ def test_gate_calibration_produces_finite_thresholds() -> None:
     assert np.isfinite(calibrated.shift_threshold)
     assert np.isfinite(calibrated.confidence_threshold)
     assert calibrated.class_means.shape == (3, 3)
+
+
+def test_noise_corruption_is_deterministic() -> None:
+    from PIL import Image
+
+    image = Image.new("RGB", (8, 8), color=(128, 128, 128))
+    first = apply_corruption(image, "noise", 3, seed=17)
+    second = apply_corruption(image, "noise", 3, seed=17)
+    assert first.tobytes() == second.tobytes()
 

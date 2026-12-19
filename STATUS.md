@@ -32,6 +32,23 @@ for EuroSAT versus Pet after replacing confidence-only OOD scoring with the
 distance from the image embedding to the nearest known text prototype. The
 earlier confidence-only score failed on EuroSAT versus Pet with AUROC 0.2235.
 
+## Corruption and ablation receipts
+
+The first deterministic corruption stream uses Gaussian blur at severity 3 with
+class-block ordering.
+
+| Dataset | Method | Accuracy | ECE | Adaptation rate | Prototype drift |
+|---|---|---:|---:|---:|---:|
+| Oxford-IIIT Pet | Frozen blur | 0.8261 | 0.0378 | 0.0000 | 0.0000 |
+| Oxford-IIIT Pet | Gated blur | 0.8261 | 0.0363 | 0.0142 | 0.0017 |
+| EuroSAT | Frozen blur | 0.1489 | 0.2188 | 0.0000 | 0.0000 |
+| EuroSAT | Gated blur | 0.1489 | 0.2202 | 0.0087 | 0.0021 |
+
+On a 256-sample blurred Pet check, the no-update ablation matched frozen CLIP
+at 0.8516 accuracy and 0.0792 ECE. The unconstrained update fell to 0.8281
+accuracy, rose to 0.1288 ECE, and reached 0.0040 prototype drift. This supports
+keeping the anchor and consistency safeguards in the main method.
+
 ## Interpretation
 
 The measurement and reproducibility path works. The initial gated policy was
@@ -44,7 +61,8 @@ non-IID streams.
 
 ## Known limitations
 
-- The target stream currently uses clean images in deterministic class blocks.
+- The target stream now covers clean and blur-severity-3 images in deterministic
+  class blocks.
 - Horizontal flip is the first augmentation-consistency view.
 - OOD development data come from the other pilot domain. CIFAR-10 and a held-
   out corruption suite remain future checks.
@@ -55,9 +73,8 @@ non-IID streams.
 
 ## Next actions
 
-1. Add a no-update baseline and an unconstrained update ablation to every
-   receipt.
-2. Add deterministic blur, noise, and compression streams.
+1. Add deterministic noise, JPEG, and low-light streams.
+2. Run random and Dirichlet stream orders with fixed seeds.
 3. Reproduce one compatible method from the TTA-VLM reference repository.
 4. Lock primary metrics and thresholds before any final held-out evaluation.
 

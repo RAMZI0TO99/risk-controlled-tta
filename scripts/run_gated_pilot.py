@@ -9,7 +9,8 @@ from pathlib import Path
 import numpy as np
 
 from rctta.config import load_config
-from rctta.datasets import load_dataset
+from rctta.corruptions import CORRUPTIONS
+from rctta.datasets import CorruptedDataset, load_dataset
 from rctta.evaluate import encode_probabilities, evaluate_zero_shot
 from rctta.metrics import classification_metrics
 from rctta.model import FrozenCLIP
@@ -25,6 +26,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--anchor-cosine-floor", type=float, default=None)
     parser.add_argument("--ema-rate", type=float, default=None)
+    parser.add_argument("--stream-order", choices=["random", "class_blocks", "dirichlet"], default="class_blocks")
+    parser.add_argument("--corruption", choices=["none", *CORRUPTIONS], default="none")
+    parser.add_argument("--severity", type=int, choices=range(1, 6), default=3)
+    parser.add_argument("--ablation", choices=["gated", "no_update", "unconstrained"], default="gated")
     return parser.parse_args()
 
 
@@ -47,6 +52,15 @@ def main() -> int:
         source_dataset, target_dataset = source_info.dataset, target_info.dataset
         target_labels = target_info.labels
         class_names = source_info.class_names
+        if args.corruption != "none":
+            raw_target = load_dataset(args.dataset, config["project"]["data_root"], None, "test")
+            target_dataset = CorruptedDataset(
+                raw_target.dataset,
+                clip.preprocess,
+                args.corruption,
+                args.severity,
+                config["project"]["seed"],
+            )
     else:
         info = load_dataset(args.dataset, config["project"]["data_root"], clip.preprocess)
         source_indices, target_indices, _ = stratified_indices(
@@ -58,6 +72,15 @@ def main() -> int:
         source_dataset = target_dataset = info.dataset
         target_labels = info.labels
         class_names = info.class_names
+        if args.corruption != "none":
+            raw_info = load_dataset(args.dataset, config["project"]["data_root"], None)
+            target_dataset = CorruptedDataset(
+                raw_info.dataset,
+                clip.preprocess,
+                args.corruption,
+                args.severity,
+                config["project"]["seed"],
+            )
 
     adaptation = config["adaptation"]
     use_agreement = bool(adaptation["use_augmentation_agreement"])
@@ -66,11 +89,13 @@ def main() -> int:
     )
     stream_order = make_stream_indices(
         np.asarray([target_labels[index] for index in target_indices], dtype=np.int64),
-        order="class_blocks",
+        order=args.stream_order,
         seed=config["stream"]["seed"],
         dirichlet_alpha=config["stream"]["dirichlet_alpha"],
     )
     target_indices = target_indices[stream_order]
+    if args.limit is not None:
+        target_indices = target_indices[: args.limit]
     target_result = evaluate_zero_shot(
         clip, target_dataset, target_indices, class_names, compute_agreement=use_agreement
     )
@@ -113,6 +138,17 @@ def main() -> int:
         ),
     )
     text_features = text_features.cpu().numpy()
+    if args.ablation == "unconstrained":
+        anchor_cosine_floor = -1.0
+        require_prediction_consistency = False
+    else:
+        anchor_cosine_floor = (
+            adaptation["anchor_cosine_floor"]
+            if args.anchor_cosine_floor is None
+            else args.anchor_cosine_floor
+        )
+        require_prediction_consistency = adaptation["require_prediction_consistency"]
+    enable_updates = args.ablation != "no_update"
     gated = evaluate_gated_stream(
         features=target_result["features"],
         base_probabilities=target_result["probabilities"],
@@ -121,20 +157,24 @@ def main() -> int:
         logit_scale=float(clip.logit_scale.item()),
         calibrated=calibrated,
         ema_rate=adaptation["ema_rate"] if args.ema_rate is None else args.ema_rate,
-        anchor_cosine_floor=(
-            adaptation["anchor_cosine_floor"]
-            if args.anchor_cosine_floor is None
-            else args.anchor_cosine_floor
-        ),
+        anchor_cosine_floor=anchor_cosine_floor,
         max_updates_per_class=adaptation["max_updates_per_class"],
         agreements=target_result.get("agreements"),
         ood_scores=embedding_ood_scores(target_result["features"], text_features),
-        require_prediction_consistency=adaptation["require_prediction_consistency"],
+        require_prediction_consistency=require_prediction_consistency,
+        enable_updates=enable_updates,
     )
-    output = Path(config["project"]["output_root"]) / "gated" / args.dataset
+    stream_name = args.stream_order
+    shift_name = "clean" if args.corruption == "none" else f"{args.corruption}_s{args.severity}"
+    run_name = f"{args.ablation}_{stream_name}_{shift_name}"
+    output = Path(config["project"]["output_root"]) / "gated" / args.dataset / run_name
     output.mkdir(parents=True, exist_ok=True)
     receipt = {
         "dataset": args.dataset,
+        "ablation": args.ablation,
+        "stream_order": args.stream_order,
+        "corruption": args.corruption,
+        "severity": args.severity if args.corruption != "none" else None,
         "source_metrics": source_result["metrics"],
         "base_target_metrics": target_result["metrics"],
         "gated_target_metrics": gated["metrics"],
