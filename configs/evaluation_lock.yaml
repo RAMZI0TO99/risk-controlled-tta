@@ -1,68 +1,84 @@
 version: 1
 status: locked
-locked_on: 2026-12-19
-
+locked_on: '2026-12-19'
 datasets:
-  - oxford_iiit_pet
-  - eurosat
-
+- oxford_iiit_pet
+- eurosat
 stream_orders:
-  - random
-  - dirichlet
-
+- random
+- dirichlet
 seeds:
-  - 17
-  - 23
-  - 29
-  - 31
-  - 37
-
+- 17
+- 23
+- 29
+- 31
+- 37
 methods:
-  - gated
-  - tda
-
+- gated
+- tda
 primary_metrics:
-  - accuracy
-  - ece
-  - brier
-
+- accuracy
+- ece
+- brier
 secondary_metrics:
-  - macro_f1
-  - adaptation_rate
-  - update_rate
-  - final_prototype_drift
-  - prediction_change_rate
-  - positive_cache_size
-  - negative_cache_size
-
+- macro_f1
+- adaptation_rate
+- update_rate
+- final_prototype_drift
+- prediction_change_rate
+- positive_cache_size
+- negative_cache_size
 comparison_unit: dataset_stream_seed
 primary_comparison: tda_minus_gated
-
 confidence_intervals:
   level: 0.95
-  method: paired_bootstrap
+  method: paired_hierarchical_bootstrap
+  block_unit: dataset_scenario_order_seed
+  within_block_unit: known_target_item
   resamples: 20000
+  within_block_resamples: 64
   seed: 20261219
-
 target_label_policy: evaluation_only
 threshold_policy: source_calibration_only
-
 stress_streams:
   corruptions:
-    - blur
-    - noise
-    - jpeg
-    - low_light
+  - blur
+  - noise
+  - jpeg
+  - low_light
   corruption_severity: 3
   ood_contamination_levels:
-    - 0.05
-    - 0.10
-    - 0.20
+  - 0.05
+  - 0.1
+  - 0.2
   ood_source: cross_domain_pilot
   stress_primary_metrics:
-    - known_accuracy
-    - known_ece
-    - known_brier
-    - ood_auroc
-    - ood_fpr95
-
+  - known_accuracy
+  - known_ece
+  - known_brier
+  - ood_auroc
+  - ood_fpr95
+provenance:
+  schema_version: 2
+  config_path: configs/pilot.yaml
+  config_sha256: f8cbeb4ec45f98cad890ef1b1a0a44ca9d22757e4689be3159b671e9dabd0431
+  code_files:
+  - src/rctta/provenance.py
+  - src/rctta/stream_eval.py
+  - src/rctta/tta_vlm_adapter.py
+  - scripts/run_stress_matrix.py
+  - scripts/run_comparison_matrix.py
+  - scripts/summarize_stress.py
+  - scripts/audit_receipts.py
+  code_sha256: c71502573c35c007ef846a9fed2536e3ed42617128f664c47e7f7e320cc02c56
+  split_manifests:
+    configs/splits/eurosat_split.json: 59bc6c3e0917cca262a7aab704a08b8a53fe3f8f92b6edc5677443a4c0661fb9
+  runtime:
+    python: 3.13.5
+    platform: Windows-11-10.0.26200-SP0
+    numpy: 2.5.5
+    pandas: 3.1.2
+    scikit_learn: 1.10.0
+    torch: 2.7.0+cu128
+    open_clip: 4.3.0
+  lock_sha256: 8676733a0efdcd631e5fc7aa15614120cd6109cb4d0ba8b9fc850c36664a3a62

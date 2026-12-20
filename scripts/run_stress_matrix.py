@@ -11,11 +11,16 @@ import numpy as np
 from sklearn.metrics import roc_auc_score, roc_curve
 
 from rctta.config import load_config
-from rctta.corruptions import CORRUPTIONS
 from rctta.datasets import CorruptedDataset, load_dataset
 from rctta.evaluate import encode_probabilities, evaluate_zero_shot
 from rctta.metrics import classification_metrics
 from rctta.model import FrozenCLIP
+from rctta.provenance import (
+    loaded_yaml,
+    receipt_provenance,
+    save_npz_with_hash,
+    verify_lock_provenance,
+)
 from rctta.splits import get_or_create_stratified_split
 from rctta.stream_eval import (
     GATED_ACTION_METRICS,
@@ -26,19 +31,16 @@ from rctta.stream_eval import (
 from rctta.streams import make_stream_indices
 from rctta.tta_vlm_adapter import TDA_TELEMETRY_FIELDS, evaluate_tda_stream
 
-DATASETS = ("oxford_iiit_pet", "eurosat")
-ORDERS = ("random", "dirichlet")
-SEEDS = (17, 23, 29, 31, 37)
-OOD_LEVELS = (0.05, 0.10, 0.20)
 SUMMARY_TELEMETRY_FIELDS = tuple(dict.fromkeys(GATED_ACTION_METRICS + TDA_TELEMETRY_FIELDS))
 
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=Path("configs/pilot.yaml"))
-    parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
-    parser.add_argument("--datasets", nargs="+", choices=DATASETS, default=list(DATASETS))
-    parser.add_argument("--orders", nargs="+", choices=ORDERS, default=list(ORDERS))
+    parser.add_argument("--lock", type=Path, default=Path("configs/evaluation_lock.yaml"))
+    parser.add_argument("--seeds", nargs="+", type=int)
+    parser.add_argument("--datasets", nargs="+")
+    parser.add_argument("--orders", nargs="+")
     parser.add_argument("--limit", type=int, default=None)
     return parser.parse_args()
 
@@ -89,24 +91,58 @@ def ood_metrics(scores: np.ndarray, labels: np.ndarray) -> dict[str, float]:
 
 
 def write_receipt(
-    root: Path, dataset: str, scenario: str, order: str, seed: int, method: str, receipt: dict
+    root: Path,
+    dataset: str,
+    scenario: str,
+    order: str,
+    seed: int,
+    method: str,
+    receipt: dict,
+    observations: dict[str, np.ndarray] | None = None,
 ) -> None:
     path = root / "results" / "stress_matrix" / dataset / f"{scenario}_{order}_seed{seed}_{method}"
     path.mkdir(parents=True, exist_ok=True)
+    receipt = dict(receipt)
+    if observations is not None:
+        observations_path = path / "observations.npz"
+        receipt_provenance = dict(receipt.get("provenance", {}))
+        receipt_provenance["observations_file"] = observations_path.name
+        receipt_provenance["observations_sha256"] = save_npz_with_hash(observations_path, observations)
+        receipt["provenance"] = receipt_provenance
     (path / "receipt.json").write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 
 
 def main() -> int:
     args = parse_args()
-    config = load_config(args.config)
     root = Path(__file__).parents[1]
+    config_path = args.config if args.config.is_absolute() else root / args.config
+    config = load_config(config_path)
+    lock_path = args.lock if args.lock.is_absolute() else root / args.lock
+    lock = loaded_yaml(lock_path)
+    verify_lock_provenance(lock, root=root, config_path=config_path)
+    locked_datasets = tuple(str(dataset) for dataset in lock["datasets"])
+    locked_orders = tuple(str(order) for order in lock["stream_orders"])
+    locked_seeds = tuple(int(seed) for seed in lock["seeds"])
+    datasets = tuple(args.datasets) if args.datasets is not None else locked_datasets
+    orders = tuple(args.orders) if args.orders is not None else locked_orders
+    seeds = tuple(args.seeds) if args.seeds is not None else locked_seeds
+    if not set(datasets).issubset(set(locked_datasets)):
+        raise ValueError(f"Datasets must come from the evaluation lock: {locked_datasets}")
+    if not set(orders).issubset(set(locked_orders)):
+        raise ValueError(f"Stream orders must come from the evaluation lock: {locked_orders}")
+    if not set(seeds).issubset(set(locked_seeds)):
+        raise ValueError(f"Seeds must come from the evaluation lock: {locked_seeds}")
+    corruptions = tuple(str(name) for name in lock["stress_streams"]["corruptions"])
+    corruption_severity = int(lock["stress_streams"]["corruption_severity"])
+    ood_levels = tuple(float(level) for level in lock["stress_streams"]["ood_contamination_levels"])
+    protocol = receipt_provenance(lock=lock, root=root, config_path=config_path)
     split_seed = int(config["datasets"]["split_seed"])
     manifest_dir = root / "configs" / "splits"
     records: list[dict[str, object]] = []
-    total = len(args.datasets) * len(args.seeds)
+    total = len(datasets) * len(seeds)
     completed = 0
-    for dataset_name in args.datasets:
-        for seed in args.seeds:
+    for dataset_name in datasets:
+        for seed in seeds:
             completed += 1
             print(f"[{completed}/{total}] encoding stress inputs {dataset_name} seed={seed}", flush=True)
             clip = FrozenCLIP.load(
@@ -157,20 +193,20 @@ def main() -> int:
             )
             text_numpy = text_features.cpu().numpy()
             scenarios: list[tuple[str, dict, np.ndarray]] = []
-            for corruption in CORRUPTIONS:
+            for corruption in corruptions:
                 raw_target = load_dataset(dataset_name, config["project"]["data_root"], None, "test" if dataset_name == "oxford_iiit_pet" else None)
                 corrupted_dataset = CorruptedDataset(
                     raw_target.dataset,
                     clip.preprocess,
                     corruption,
-                    3,
+                    corruption_severity,
                     seed,
                 )
                 corrupted = evaluate_zero_shot(
                     clip, corrupted_dataset, target_indices, class_names, compute_agreement=True
                 )
-                scenarios.append((f"{corruption}_s3", corrupted, target_labels))
-            for level in OOD_LEVELS:
+                scenarios.append((f"{corruption}_s{corruption_severity}", corrupted, target_labels))
+            for level in ood_levels:
                 known_count = len(clean_target["targets"])
                 ood_count = int(np.ceil(level / (1.0 - level) * known_count))
                 rng = np.random.default_rng(seed + int(level * 1000) + (0 if dataset_name == "oxford_iiit_pet" else 10000))
@@ -184,7 +220,7 @@ def main() -> int:
                 )
                 scenarios.append((f"ood_{int(level * 100):02d}", mixed, mixed["targets"]))
             for scenario, result, labels in scenarios:
-                for order in args.orders:
+                for order in orders:
                     order_indices = make_stream_indices(
                         labels,
                         order=order,
@@ -232,13 +268,48 @@ def main() -> int:
                         "stream_order": order,
                         "seed": seed,
                         "base_known_metrics": base_metrics,
+                        "provenance": protocol,
+                        "calibration": {
+                            "shift_threshold": calibrated.shift_threshold,
+                            "class_shift_thresholds": calibrated.class_shift_thresholds.tolist(),
+                            "confidence_threshold": calibrated.confidence_threshold,
+                            "agreement_threshold": calibrated.agreement_threshold,
+                            "ood_threshold": calibrated.ood_threshold,
+                        },
+                        "stream_contract": {
+                            "order": order,
+                            "seed": seed,
+                            "dirichlet_alpha": float(config["stream"]["dirichlet_alpha"]),
+                            "dirichlet_num_slots": int(config["stream"]["dirichlet_num_slots"]),
+                            "ood_interleave": config["stream"]["ood_interleave"],
+                            "corruption_severity": corruption_severity,
+                        },
                         **ood_result,
                     }
+                    observations_base = {
+                        "known_targets": targets[known_mask].astype(np.int16),
+                        "ood_labels": (~known_mask).astype(np.int8),
+                        "ood_scores": scores.astype(np.float32),
+                    }
                     write_receipt(
-                        root, dataset_name, scenario, order, seed, "tda", {**common, "method": "tda", "metrics": tda.metrics}
+                        root,
+                        dataset_name,
+                        scenario,
+                        order,
+                        seed,
+                        "tda",
+                        {**common, "method": "tda", "metrics": tda.metrics},
+                        {**observations_base, "known_probabilities": tda["probabilities"][known_mask]},
                     )
                     write_receipt(
-                        root, dataset_name, scenario, order, seed, "gated", {**common, "method": "gated", "metrics": gated["metrics"]}
+                        root,
+                        dataset_name,
+                        scenario,
+                        order,
+                        seed,
+                        "gated",
+                        {**common, "method": "gated", "metrics": gated["metrics"]},
+                        {**observations_base, "known_probabilities": gated["probabilities"][known_mask]},
                     )
                     for method, metrics in (("tda", tda.metrics), ("gated", gated["metrics"])):
                         record = {
@@ -265,8 +336,8 @@ def main() -> int:
                             {field: metrics.get(field) for field in SUMMARY_TELEMETRY_FIELDS}
                         )
                         records.append(record)
-                print(f"  completed {dataset_name} {scenario}", flush=True)
-    output = root / "results" / "stress_matrix" / ("_".join(str(seed) for seed in args.seeds))
+            print(f"  completed {dataset_name} {scenario}", flush=True)
+    output = root / "results" / "stress_matrix" / ("_".join(str(seed) for seed in seeds))
     output.mkdir(parents=True, exist_ok=True)
     (output / "summary.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
     with (output / "summary.csv").open("w", newline="", encoding="utf-8") as handle:

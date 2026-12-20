@@ -9,13 +9,11 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import yaml
 
+from rctta.provenance import file_sha256, loaded_yaml, verify_lock_provenance
 from rctta.stream_eval import GATED_ACTION_METRICS
 from rctta.tta_vlm_adapter import TDA_TELEMETRY_FIELDS
 
-LOCKED_SEEDS = (17, 23, 29, 31, 37)
-LOCKED_METHODS = {"tda", "gated"}
 METHOD_METRICS = (
     "accuracy",
     "macro_f1",
@@ -38,6 +36,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--receipts-root", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
     parser.add_argument("--lock", type=Path, default=Path("configs/evaluation_lock.yaml"))
+    parser.add_argument("--config", type=Path, default=Path("configs/pilot.yaml"))
     parser.add_argument("--output", type=Path, required=True)
     return parser.parse_args()
 
@@ -91,22 +90,43 @@ def add_check(
 
 def main() -> int:
     args = parse_args()
-    lock = yaml.safe_load(args.lock.read_text(encoding="utf-8"))
+    root = Path(__file__).parents[1]
+    lock_path = args.lock if args.lock.is_absolute() else root / args.lock
+    config_path = args.config if args.config.is_absolute() else root / args.config
+    lock = loaded_yaml(lock_path)
+    try:
+        verify_lock_provenance(lock, root=root, config_path=config_path)
+        lock_provenance_error = None
+    except (OSError, TypeError, ValueError) as error:
+        lock_provenance_error = str(error)
     expected_datasets = set(lock["datasets"])
     expected_orders = set(lock["stream_orders"])
+    locked_seeds = tuple(int(seed) for seed in lock["seeds"])
+    locked_methods = set(lock["methods"])
     expected_scenarios_set = expected_scenarios(lock)
     expected_keys = {
         (dataset, scenario, order, seed, method)
         for dataset in expected_datasets
         for scenario in expected_scenarios_set
         for order in expected_orders
-        for seed in LOCKED_SEEDS
-        for method in LOCKED_METHODS
+        for seed in locked_seeds
+        for method in locked_methods
     }
 
     checks: list[dict[str, object]] = []
     findings: list[dict[str, str]] = []
     errors: list[str] = []
+    add_check(
+        checks,
+        "evaluation_lock_provenance",
+        lock_provenance_error is None,
+        "Evaluation lock hashes match the config, split manifests, and protocol code"
+        if lock_provenance_error is None
+        else lock_provenance_error,
+        0 if lock_provenance_error is None else 1,
+    )
+    if lock_provenance_error is not None:
+        errors.append(f"Evaluation lock provenance: {lock_provenance_error}")
     receipt_paths = sorted(args.receipts_root.glob("*/*/receipt.json"))
     records: list[dict] = []
     parse_errors: list[str] = []
@@ -125,6 +145,48 @@ def main() -> int:
         len(parse_errors),
     )
     errors.extend(parse_errors)
+
+    provenance_errors: list[str] = []
+    lock_provenance = lock.get("provenance", {})
+    receipt_revisions: set[str] = set()
+    for record in records:
+        path = Path(record.get("_path", "unknown"))
+        provenance = record.get("provenance")
+        if not isinstance(provenance, dict):
+            provenance_errors.append(f"{path}: missing receipt provenance")
+            continue
+        for field in ("lock_sha256", "config_sha256", "code_sha256", "split_manifests"):
+            if provenance.get(field) != lock_provenance.get(field):
+                provenance_errors.append(f"{path}: provenance.{field} differs from the lock")
+        runtime = lock_provenance.get("runtime")
+        if runtime is not None and provenance.get("runtime") != runtime:
+            provenance_errors.append(f"{path}: provenance.runtime differs from the lock")
+        revision = provenance.get("git_revision")
+        if revision:
+            receipt_revisions.add(str(revision))
+        observations_file = provenance.get("observations_file")
+        observations_hash = provenance.get("observations_sha256")
+        if not observations_file or not observations_hash:
+            provenance_errors.append(f"{path}: missing observation sidecar provenance")
+        else:
+            observations_path = path.parent / str(observations_file)
+            try:
+                if file_sha256(observations_path) != observations_hash:
+                    provenance_errors.append(f"{observations_path}: observation sidecar hash mismatch")
+            except OSError as error:
+                provenance_errors.append(f"{observations_path}: {error}")
+    if len(receipt_revisions) > 1:
+        provenance_errors.append("Receipts were produced by more than one git revision")
+    add_check(
+        checks,
+        "receipt_provenance",
+        not provenance_errors,
+        "Receipt provenance and observation sidecar hashes match the evaluation lock"
+        if not provenance_errors
+        else "; ".join(provenance_errors[:5]),
+        len(provenance_errors),
+    )
+    errors.extend(provenance_errors)
 
     keyed: dict[tuple[str, str, str, int, str], dict] = {}
     duplicate_keys: list[tuple] = []
@@ -335,7 +397,7 @@ def main() -> int:
             (str(record.get("dataset")), str(record.get("scenario")), str(record.get("stream_order")), int(record.get("seed")))
         ].append(record)
     for key, pair in grouped_pairs.items():
-        if {record.get("method") for record in pair} != LOCKED_METHODS:
+        if {record.get("method") for record in pair} != locked_methods:
             pair_mismatches.append(f"{key}: incomplete method pair")
             continue
         base_metrics = [record.get("base_known_metrics", {}) for record in pair]

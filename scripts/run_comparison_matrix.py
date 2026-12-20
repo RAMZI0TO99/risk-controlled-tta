@@ -14,23 +14,21 @@ from rctta.datasets import load_dataset
 from rctta.evaluate import evaluate_zero_shot
 from rctta.metrics import classification_metrics
 from rctta.model import FrozenCLIP
+from rctta.provenance import loaded_yaml, receipt_provenance, verify_lock_provenance
 from rctta.splits import get_or_create_stratified_split
 from rctta.stream_eval import calibrate_gate, embedding_ood_scores, evaluate_gated_stream
 from rctta.streams import make_stream_indices
 from rctta.tta_vlm_adapter import evaluate_tda_stream
 
-DATASETS = ("oxford_iiit_pet", "eurosat")
-ORDERS = ("random", "dirichlet")
-SEEDS = (17, 23, 29)
-
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=Path("configs/pilot.yaml"))
+    parser.add_argument("--lock", type=Path, default=Path("configs/evaluation_lock.yaml"))
     parser.add_argument("--limit", type=int, default=None)
-    parser.add_argument("--seeds", nargs="+", type=int, default=list(SEEDS))
-    parser.add_argument("--datasets", nargs="+", choices=DATASETS, default=list(DATASETS))
-    parser.add_argument("--orders", nargs="+", choices=ORDERS, default=list(ORDERS))
+    parser.add_argument("--seeds", nargs="+", type=int)
+    parser.add_argument("--datasets", nargs="+")
+    parser.add_argument("--orders", nargs="+")
     return parser.parse_args()
 
 
@@ -91,15 +89,32 @@ def write_receipt(
 
 def main() -> int:
     args = parse_args()
-    config = load_config(args.config)
     root = Path(__file__).parents[1]
+    config_path = args.config if args.config.is_absolute() else root / args.config
+    config = load_config(config_path)
+    lock_path = args.lock if args.lock.is_absolute() else root / args.lock
+    lock = loaded_yaml(lock_path)
+    verify_lock_provenance(lock, root=root, config_path=config_path)
+    locked_datasets = tuple(str(dataset) for dataset in lock["datasets"])
+    locked_orders = tuple(str(order) for order in lock["stream_orders"])
+    locked_seeds = tuple(int(seed) for seed in lock["seeds"])
+    datasets = tuple(args.datasets) if args.datasets is not None else locked_datasets
+    orders = tuple(args.orders) if args.orders is not None else locked_orders
+    seeds = tuple(args.seeds) if args.seeds is not None else locked_seeds
+    if not set(datasets).issubset(set(locked_datasets)):
+        raise ValueError(f"Datasets must come from the evaluation lock: {locked_datasets}")
+    if not set(orders).issubset(set(locked_orders)):
+        raise ValueError(f"Stream orders must come from the evaluation lock: {locked_orders}")
+    if not set(seeds).issubset(set(locked_seeds)):
+        raise ValueError(f"Seeds must come from the evaluation lock: {locked_seeds}")
+    protocol = receipt_provenance(lock=lock, root=root, config_path=config_path)
     split_seed = int(config["datasets"]["split_seed"])
     manifest_dir = root / "configs" / "splits"
     records: list[dict[str, object]] = []
-    total = len(args.datasets) * len(args.seeds)
+    total = len(datasets) * len(seeds)
     completed = 0
-    for dataset_name in args.datasets:
-        for seed in args.seeds:
+    for dataset_name in datasets:
+        for seed in seeds:
             completed += 1
             print(f"[{completed}/{total}] encoding {dataset_name} seed={seed}", flush=True)
             clip = FrozenCLIP.load(
@@ -142,7 +157,7 @@ def main() -> int:
                 ),
             )
             text_features_numpy = text_features.cpu().numpy()
-            for order in args.orders:
+            for order in orders:
                 stream_indices = make_stream_indices(
                     target_labels,
                     order=order,
@@ -170,6 +185,7 @@ def main() -> int:
                     "corruption": "none",
                     "severity": None,
                     "seed": seed,
+                    "provenance": protocol,
                     "base_target_metrics": base_metrics,
                     "tda_metrics": tda.metrics,
                 }
@@ -197,6 +213,7 @@ def main() -> int:
                     "corruption": "none",
                     "severity": None,
                     "seed": seed,
+                    "provenance": protocol,
                     "source_metrics": source_result["metrics"],
                     "base_target_metrics": base_metrics,
                     "gated_target_metrics": gated["metrics"],
@@ -233,7 +250,7 @@ def main() -> int:
                     )
                 print(f"  completed {dataset_name} {order} seed={seed}", flush=True)
     output = root / "results" / "comparison_matrix" / (
-        "_".join(str(seed) for seed in args.seeds) + "_" + "_".join(args.orders)
+        "_".join(str(seed) for seed in seeds) + "_" + "_".join(orders)
     )
     output.mkdir(parents=True, exist_ok=True)
     (output / "summary.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
