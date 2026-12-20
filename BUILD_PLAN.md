@@ -146,3 +146,16 @@ The embedding OOD score remains strong on Pet and moderate on EuroSAT.
 The next evaluation step is a held-out corruption suite or a third OOD source,
 while preserving the locked clean and stress matrices as baselines.
 
+The 2026-12-20 AGY and EGM audit changed that gate. The current matrices are
+exploratory diagnostics because the gated method is top-1 equivalent to frozen
+CLIP under the consistency fallback, OOD calibration uses the future OOD pool,
+the Dirichlet stream is a class-block permutation, and the EuroSAT split varies
+with the stream seed. The complete findings are in `AUDIT.md`.
+
+The project must repair the data splits and prompt mappings, implement a true
+Dirichlet stream with explicit OOD interleaving, redesign the adaptation in a
+modality-consistent bounded space, enforce source-only calibration, add
+known/OOD action telemetry and provenance, and replace the seed-only bootstrap
+before running any held-out data. A held-out lock should be created only after
+the development audit passes with no high-severity finding.
+

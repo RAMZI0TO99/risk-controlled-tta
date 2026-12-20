@@ -188,6 +188,28 @@ pilot streams while keeping prototype drift small. The next design work should
 test whether this safety behavior holds under actual corruptions and stronger
 non-IID streams.
 
+## Receipt and protocol audit
+
+The 2026-12-20 audit found a structurally complete matrix with 280 valid stress
+receipts. The scientific protocol is blocked for held-out evaluation. The main
+blockers are the gated top-1 no-op caused by `require_prediction_consistency`,
+cross-modal prototype collapse, OOD threshold leakage, OOD cache and prototype
+admission, a degenerate Dirichlet stream, seed-varying EuroSAT splits, mixed
+metric denominators, and seed-level bootstrap intervals that do not provide the
+stated sample-level 95% guarantee.
+
+The complete findings and repair order are recorded in `AUDIT.md`. The
+machine-generated receipt audit is in
+`results/stress_matrix/17_23_29_31_37/receipt_audit.md`. Its structural checks
+pass, and it exits with failure status because missing TDA update and OOD
+rejection telemetry is a high-severity finding.
+
+Carbon High, Neon XHigh, and the Orchestrator reviews agree on a no-go verdict.
+The required sequence is to repair splits and prompts, rebuild Dirichlet
+streams, redesign modality-consistent adaptation and source-only calibration,
+add provenance and action telemetry, then replace the statistical summary and
+expand tests. Held-out data must wait for those gates.
+
 ## Known limitations
 
 - The target stream now covers clean, corruption, and OOD-contamination cases
@@ -203,7 +225,9 @@ non-IID streams.
 
 ## Next actions
 
-1. Treat the clean and stress matrices as the current locked baseline.
-2. Add a held-out corruption suite or a third OOD source before making a broad
-   robustness claim.
+1. Treat the clean and stress matrices as exploratory diagnostics, not final
+   risk-control evidence.
+2. Execute the repair sequence in `AUDIT.md` and rerun development checks.
+3. Add a held-out corruption suite or a third OOD source only after the new
+   audit passes without high-severity findings.
 

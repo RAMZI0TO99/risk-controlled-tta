@@ -41,10 +41,17 @@ python scripts\run_stress_matrix.py
 python scripts\summarize_stress.py `
   --summary results\stress_matrix\17_23_29_31_37\summary.csv `
   --output results\stress_matrix\17_23_29_31_37\paired_intervals
+python scripts\audit_receipts.py `
+  --receipts-root results\stress_matrix `
+  --summary results\stress_matrix\17_23_29_31_37\summary.csv `
+  --output results\stress_matrix\17_23_29_31_37\receipt_audit
 ```
 
 It writes per-method receipts and the validated stress matrix under
 `results\stress_matrix\17_23_29_31_37`.
+
+The audit exits with status 1 when a high-severity telemetry or protocol
+finding remains, even when the structural receipt checks pass.
 
 No target labels are used during adaptation. Labels are used only for source
 calibration and final evaluation.

@@ -1,0 +1,394 @@
+"""Audit locked stress receipts for completeness, consistency, and telemetry gaps."""
+
+from __future__ import annotations
+
+import argparse
+import json
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import yaml
+
+LOCKED_SEEDS = (17, 23, 29, 31, 37)
+LOCKED_METHODS = {"tda", "gated"}
+METHOD_METRICS = (
+    "accuracy",
+    "macro_f1",
+    "ece",
+    "brier",
+    "samples",
+    "adaptation_rate",
+    "update_rate",
+    "final_prototype_drift",
+    "prediction_change_rate",
+    "positive_cache_size",
+    "negative_cache_size",
+)
+SUMMARY_COLUMNS = METHOD_METRICS + ("ood_auroc", "ood_fpr95")
+
+
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--receipts-root", type=Path, required=True)
+    parser.add_argument("--summary", type=Path, required=True)
+    parser.add_argument("--lock", type=Path, default=Path("configs/evaluation_lock.yaml"))
+    parser.add_argument("--output", type=Path, required=True)
+    return parser.parse_args()
+
+
+def expected_scenarios(lock: dict) -> set[str]:
+    scenarios = {
+        f"{corruption}_s{lock['stress_streams']['corruption_severity']}"
+        for corruption in lock["stress_streams"]["corruptions"]
+    }
+    scenarios.update(
+        f"ood_{int(level * 100):02d}" for level in lock["stress_streams"]["ood_contamination_levels"]
+    )
+    return scenarios
+
+
+def receipt_key(record: dict) -> tuple[str, str, str, int, str]:
+    return (
+        str(record["dataset"]),
+        str(record["scenario"]),
+        str(record["stream_order"]),
+        int(record["seed"]),
+        str(record["method"]),
+    )
+
+
+def comparable_equal(left: object, right: object, tolerance: float = 1e-10) -> bool:
+    if left is None or right is None:
+        return left is None and right is None
+    if isinstance(left, float) and np.isnan(left):
+        return isinstance(right, float) and np.isnan(right)
+    if isinstance(right, float) and np.isnan(right):
+        return False
+    try:
+        return bool(np.isclose(float(left), float(right), atol=tolerance, rtol=tolerance))
+    except (TypeError, ValueError):
+        return left == right
+
+
+def finite_or_none(value: object) -> float | None:
+    if value is None or (isinstance(value, float) and np.isnan(value)):
+        return None
+    number = float(value)
+    return number if np.isfinite(number) else None
+
+
+def add_check(
+    checks: list[dict[str, object]], name: str, passed: bool, detail: str, count: int = 0
+) -> None:
+    checks.append({"name": name, "status": "pass" if passed else "fail", "count": count, "detail": detail})
+
+
+def main() -> int:
+    args = parse_args()
+    lock = yaml.safe_load(args.lock.read_text(encoding="utf-8"))
+    expected_datasets = set(lock["datasets"])
+    expected_orders = set(lock["stream_orders"])
+    expected_scenarios_set = expected_scenarios(lock)
+    expected_keys = {
+        (dataset, scenario, order, seed, method)
+        for dataset in expected_datasets
+        for scenario in expected_scenarios_set
+        for order in expected_orders
+        for seed in LOCKED_SEEDS
+        for method in LOCKED_METHODS
+    }
+
+    checks: list[dict[str, object]] = []
+    findings: list[dict[str, str]] = []
+    errors: list[str] = []
+    receipt_paths = sorted(args.receipts_root.glob("*/*/receipt.json"))
+    records: list[dict] = []
+    parse_errors: list[str] = []
+    for path in receipt_paths:
+        try:
+            record = json.loads(path.read_text(encoding="utf-8"))
+            record["_path"] = str(path)
+            records.append(record)
+        except (OSError, json.JSONDecodeError) as error:
+            parse_errors.append(f"{path}: {error}")
+    add_check(
+        checks,
+        "receipt_json_parse",
+        not parse_errors,
+        "All receipt files contain valid JSON" if not parse_errors else "; ".join(parse_errors),
+        len(parse_errors),
+    )
+    errors.extend(parse_errors)
+
+    keyed: dict[tuple[str, str, str, int, str], dict] = {}
+    duplicate_keys: list[tuple] = []
+    for record in records:
+        try:
+            key = receipt_key(record)
+        except (KeyError, TypeError, ValueError) as error:
+            errors.append(f"Invalid receipt identity in {record.get('_path')}: {error}")
+            continue
+        if key in keyed:
+            duplicate_keys.append(key)
+        keyed[key] = record
+    missing_keys = sorted(expected_keys - set(keyed))
+    unexpected_keys = sorted(set(keyed) - expected_keys)
+    complete = not missing_keys and not unexpected_keys and not duplicate_keys
+    add_check(
+        checks,
+        "locked_receipt_completeness",
+        complete,
+        f"expected {len(expected_keys)}, found {len(records)}, unique {len(keyed)}",
+        len(missing_keys) + len(unexpected_keys) + len(duplicate_keys),
+    )
+    if not complete:
+        errors.append(
+            f"Receipt key mismatch missing={len(missing_keys)} unexpected={len(unexpected_keys)} "
+            f"duplicates={len(duplicate_keys)}"
+        )
+
+    schema_errors: list[str] = []
+    range_errors: list[str] = []
+    for record in records:
+        path = record.get("_path", "unknown")
+        metrics = record.get("metrics")
+        if not isinstance(metrics, dict):
+            schema_errors.append(f"{path}: metrics is missing or not an object")
+            continue
+        for field in ("dataset", "scenario", "stream_order", "seed", "method", "base_known_metrics"):
+            if field not in record:
+                schema_errors.append(f"{path}: missing {field}")
+        for field in ("accuracy", "macro_f1", "ece", "brier", "samples"):
+            if field not in metrics:
+                schema_errors.append(f"{path}: missing metrics.{field}")
+        method = record.get("method")
+        required_method_fields = (
+            ("adaptation_rate", "update_rate", "final_prototype_drift")
+            if method == "gated"
+            else ("positive_cache_size", "negative_cache_size", "prediction_change_rate")
+        )
+        for field in required_method_fields:
+            if field not in metrics:
+                schema_errors.append(f"{path}: missing {method} telemetry metrics.{field}")
+        bounded = ("accuracy", "macro_f1", "ece", "adaptation_rate", "update_rate", "prediction_change_rate")
+        for field in bounded:
+            if metrics.get(field) is None:
+                continue
+            value = finite_or_none(metrics.get(field))
+            if value is None or not 0.0 <= value <= 1.0:
+                range_errors.append(f"{path}: metrics.{field}={metrics.get(field)} outside [0, 1]")
+        brier = finite_or_none(metrics.get("brier"))
+        if brier is None or not 0.0 <= brier <= 2.0:
+            range_errors.append(f"{path}: metrics.brier={metrics.get('brier')} outside [0, 2]")
+        if int(metrics.get("samples", 0)) <= 0:
+            range_errors.append(f"{path}: metrics.samples must be positive")
+        for field in ("final_prototype_drift", "positive_cache_size", "negative_cache_size"):
+            if metrics.get(field) is None:
+                continue
+            value = finite_or_none(metrics.get(field))
+            if value is not None and value < 0.0:
+                range_errors.append(f"{path}: metrics.{field}={value} is negative")
+        for field in ("ood_auroc", "ood_fpr95"):
+            if field in record and record[field] is not None:
+                value = finite_or_none(record[field])
+                if value is None or not 0.0 <= value <= 1.0:
+                    range_errors.append(f"{path}: {field}={record[field]} outside [0, 1]")
+    add_check(checks, "receipt_schema", not schema_errors, "Required receipt fields are present", len(schema_errors))
+    add_check(checks, "metric_ranges", not range_errors, "Numeric metrics are within their valid ranges", len(range_errors))
+    errors.extend(schema_errors + range_errors)
+
+    summary = pd.read_csv(args.summary)
+    summary_keyed = {
+        (
+            str(row.dataset),
+            str(row.scenario),
+            str(row.stream_order),
+            int(row.seed),
+            str(row.method),
+        ): row
+        for row in summary.itertuples(index=False)
+    }
+    parity_fields = [field for field in SUMMARY_COLUMNS if field in summary.columns]
+    omitted_summary_fields = [field for field in SUMMARY_COLUMNS if field not in summary.columns]
+    summary_mismatches: list[str] = []
+    for key, record in keyed.items():
+        row = summary_keyed.get(key)
+        if row is None:
+            summary_mismatches.append(f"missing summary row for {key}")
+            continue
+        metrics = record.get("metrics", {})
+        for field in parity_fields:
+            receipt_value = metrics.get(field) if field in METHOD_METRICS else record.get(field)
+            summary_value = getattr(row, field, np.nan)
+            receipt_number = finite_or_none(receipt_value)
+            summary_number = finite_or_none(summary_value)
+            if receipt_number is None and summary_number is None:
+                continue
+            if receipt_number is None or summary_number is None or not comparable_equal(receipt_number, summary_number):
+                summary_mismatches.append(
+                    f"{key} {field}: receipt={receipt_value!r} summary={summary_value!r}"
+                )
+    summary_complete = len(summary) == len(expected_keys) and not summary_mismatches
+    add_check(
+        checks,
+        "summary_receipt_parity",
+        summary_complete,
+        f"summary rows={len(summary)}, receipt rows={len(keyed)}",
+        len(summary_mismatches),
+    )
+    errors.extend(summary_mismatches)
+    if omitted_summary_fields:
+        findings.append(
+            {
+                "severity": "medium",
+                "finding": f"The flat summary omits receipt fields {', '.join(omitted_summary_fields)}.",
+                "impact": "Those fields remain available in per-method receipts but cannot be grouped from summary.csv.",
+                "recommendation": "Include samples and prototype drift in the next summary schema so the audit and paper tables share one source.",
+            }
+        )
+
+    pair_mismatches: list[str] = []
+    grouped_pairs: dict[tuple[str, str, str, int], list[dict]] = defaultdict(list)
+    for record in records:
+        grouped_pairs[
+            (str(record.get("dataset")), str(record.get("scenario")), str(record.get("stream_order")), int(record.get("seed")))
+        ].append(record)
+    for key, pair in grouped_pairs.items():
+        if {record.get("method") for record in pair} != LOCKED_METHODS:
+            pair_mismatches.append(f"{key}: incomplete method pair")
+            continue
+        base_metrics = [record.get("base_known_metrics", {}) for record in pair]
+        for field in ("accuracy", "macro_f1", "ece", "brier"):
+            values = [metrics.get(field) for metrics in base_metrics]
+            if len(values) == 2 and not comparable_equal(values[0], values[1]):
+                pair_mismatches.append(f"{key} base_known_metrics.{field} differs between methods")
+    add_check(
+        checks,
+        "paired_base_metrics",
+        not pair_mismatches,
+        "Base known-label metrics agree between TDA and gated receipts",
+        len(pair_mismatches),
+    )
+    errors.extend(pair_mismatches)
+
+    ood_mismatches: list[str] = []
+    ood_groups: dict[tuple[str, str, int], list[dict]] = defaultdict(list)
+    for record in records:
+        if str(record.get("scenario", "")).startswith("ood_"):
+            ood_groups[(str(record["dataset"]), str(record["scenario"]), int(record["seed"]))].append(record)
+    for key, group in ood_groups.items():
+        for field in ("ood_auroc", "ood_fpr95"):
+            values = [record.get(field) for record in group]
+            finite_values = [value for value in values if value is not None]
+            if finite_values and any(
+                not comparable_equal(finite_values[0], value, tolerance=1e-6)
+                for value in finite_values[1:]
+            ):
+                ood_mismatches.append(f"{key} {field} differs across methods or stream orders")
+    add_check(
+        checks,
+        "shared_ood_metrics",
+        not ood_mismatches,
+        "Embedding OOD metrics are invariant across paired methods and orders",
+        len(ood_mismatches),
+    )
+    errors.extend(ood_mismatches)
+
+    risk_rows: list[dict[str, object]] = []
+    for (dataset, scenario, order, method), group in summary.groupby(
+        ["dataset", "scenario", "stream_order", "method"], sort=True
+    ):
+        row: dict[str, object] = {
+            "dataset": dataset,
+            "scenario": scenario,
+            "stream_order": order,
+            "method": method,
+            "n_seeds": len(group),
+        }
+        for field in METHOD_METRICS:
+            if field not in group.columns:
+                continue
+            values = pd.to_numeric(group[field], errors="coerce")
+            if values.notna().any():
+                row[f"mean_{field}"] = float(values.mean())
+                row[f"max_{field}"] = float(values.max())
+        risk_rows.append(row)
+    risk_summary = pd.DataFrame(risk_rows)
+
+    findings.append(
+        {
+            "severity": "high",
+            "finding": "TDA receipts expose cache sizes and prediction changes but no update or rejection counts.",
+            "impact": "The current receipts cannot distinguish safe TDA behavior from cache updates caused by OOD items.",
+            "recommendation": "Instrument per-item TDA acceptance, known/OOD update counts, and final cache provenance before the held-out run.",
+        }
+    )
+    findings.append(
+        {
+            "severity": "medium",
+            "finding": "Gated adaptation rate is aggregated over the complete stream.",
+            "impact": "A single adaptation rate does not show whether OOD samples were rejected or known samples were admitted.",
+            "recommendation": "Report accepted_known, accepted_ood, updated_known, updated_ood, and rejection reasons separately.",
+        }
+    )
+    findings.append(
+        {
+            "severity": "medium",
+            "finding": "OOD AUROC and FPR95 are method-independent embedding detector metrics.",
+            "impact": "They measure detector quality and do not compare TDA against gated OOD handling.",
+            "recommendation": "Add method-specific OOD action metrics and keep detector quality as a separate metric family.",
+        }
+    )
+
+    blocking_findings = [
+        finding for finding in findings if finding["severity"] in {"critical", "high"}
+    ]
+    status = "pass" if not errors and not blocking_findings else "fail"
+    report = {
+        "status": status,
+        "receipts_root": str(args.receipts_root),
+        "summary": str(args.summary),
+        "expected_receipts": len(expected_keys),
+        "parsed_receipts": len(records),
+        "unique_receipts": len(keyed),
+        "summary_rows": len(summary),
+        "checks": checks,
+        "errors": errors,
+        "findings": findings,
+        "blocking_findings": len(blocking_findings),
+        "risk_summary": risk_rows,
+    }
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.with_suffix(".json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    risk_summary.to_csv(args.output.with_name(args.output.stem + "_risk_summary.csv"), index=False)
+    markdown = [
+        "# Locked stress receipt audit",
+        "",
+        f"Status: **{status}**",
+        "",
+        f"Receipts parsed: {len(records)} of {len(expected_keys)} expected.",
+        f"Summary rows: {len(summary)}.",
+        "",
+        "## Checks",
+        "",
+        "| Check | Status | Count | Detail |",
+        "|---|---|---:|---|",
+    ]
+    markdown.extend(
+        f"| {check['name']} | {check['status']} | {check['count']} | {check['detail']} |"
+        for check in checks
+    )
+    markdown.extend(["", "## Findings", ""])
+    markdown.extend(
+        f"- **{finding['severity']}** {finding['finding']} {finding['impact']} Recommendation. {finding['recommendation']}"
+        for finding in findings
+    )
+    args.output.with_suffix(".md").write_text("\n".join(markdown) + "\n", encoding="utf-8")
+    print(json.dumps({"status": status, "checks": checks, "finding_count": len(findings)}, indent=2))
+    return 0 if status == "pass" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
