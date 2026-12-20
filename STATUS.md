@@ -294,6 +294,34 @@ than being hidden inside aggregate cache sizes.
 The new regression suite has 16 passing tests. The bounded receipt is
 `results/dev_matrix/gated_repair_bounded/summary.csv`.
 
+## Locked five-seed rerun
+
+The locked stress runner was rerun with seeds 17, 23, 29, 31, and 37 across
+Pet and EuroSAT, random and Dirichlet orders, four severity-3 corruptions, and
+5%, 10%, and 20% cross-domain OOD contamination. It regenerated 280 method
+receipts and 108 paired-interval records under
+`results/stress_matrix/17_23_29_31_37`.
+
+The receipt audit passed all eight checks. JSON parsing, locked completeness,
+schema, metric ranges, TDA known/OOD telemetry consistency, summary parity,
+paired base metrics, and shared OOD metric invariance all pass. The audit has
+zero blocking findings and three medium follow-ups. The remaining follow-ups
+are the flat summary's missing sample and prototype-drift fields, aggregate
+gated adaptation rates without known/OOD action counts in stress receipts, and
+method-independent embedding OOD metrics.
+
+Across the 140 TDA receipts, mean accuracy is 0.6335, mean ECE is 0.1347, and
+mean Brier score is 0.5159. Across the 140 gated receipts, the corresponding
+means are 0.5850, 0.0717, and 0.5035. TDA admitted OOD items and retained OOD
+cache entries on all 60 contaminated receipts. Their mean OOD insertions were
+31.52 positive and 19.00 negative, with mean final OOD occupancy of 6.07 and
+4.23. No cache entries were untracked by provenance.
+
+The regenerated audit report is
+`results/stress_matrix/17_23_29_31_37/receipt_audit.md`. These are still
+development diagnostics. The held-out gate remains closed while the three
+medium observability and statistical follow-ups are unresolved.
+
 ## Known limitations
 
 - The target stream now covers clean, corruption, and OOD-contamination cases

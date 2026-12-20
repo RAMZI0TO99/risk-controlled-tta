@@ -196,3 +196,12 @@ rerun still shows TDA admitting OOD items on all 16 contaminated rows, while
 the repaired gated method records zero OOD updates. The 32-row bounded receipt
 is in `results/dev_matrix/gated_repair_bounded/summary.csv`.
 
+The locked five-seed stress matrix was then regenerated with the repaired TDA
+telemetry. It produced 280 receipts and 108 paired-interval records under
+`results/stress_matrix/17_23_29_31_37`. The receipt audit passed all eight
+checks, including TDA known/OOD insertion, eviction, and final cache provenance
+consistency, with zero blocking findings. TDA retained OOD cache entries on all
+60 contaminated receipts. Three medium follow-ups remain in the audit for
+summary completeness, gated known/OOD action reporting, and method-specific
+OOD observability.
+
