@@ -26,6 +26,31 @@ METHOD_METRICS = (
     "positive_cache_size",
     "negative_cache_size",
 )
+TDA_TELEMETRY_FIELDS = (
+    "total_samples",
+    "known_samples",
+    "ood_samples",
+    "positive_inserted_count",
+    "positive_inserted_known_count",
+    "positive_inserted_ood_count",
+    "negative_inserted_count",
+    "negative_inserted_known_count",
+    "negative_inserted_ood_count",
+    "positive_evicted_count",
+    "positive_evicted_known_count",
+    "positive_evicted_ood_count",
+    "negative_evicted_count",
+    "negative_evicted_known_count",
+    "negative_evicted_ood_count",
+    "positive_cache_known_size",
+    "positive_cache_ood_size",
+    "positive_cache_untracked_size",
+    "negative_cache_known_size",
+    "negative_cache_ood_size",
+    "negative_cache_untracked_size",
+    "prediction_change_rate_known",
+    "prediction_change_rate_ood",
+)
 SUMMARY_COLUMNS = METHOD_METRICS + ("ood_auroc", "ood_fpr95")
 
 
@@ -168,6 +193,7 @@ def main() -> int:
             ("adaptation_rate", "update_rate", "final_prototype_drift")
             if method == "gated"
             else ("positive_cache_size", "negative_cache_size", "prediction_change_rate")
+            + TDA_TELEMETRY_FIELDS
         )
         for field in required_method_fields:
             if field not in metrics:
@@ -190,6 +216,12 @@ def main() -> int:
             value = finite_or_none(metrics.get(field))
             if value is not None and value < 0.0:
                 range_errors.append(f"{path}: metrics.{field}={value} is negative")
+        for field in TDA_TELEMETRY_FIELDS:
+            if field not in metrics or metrics.get(field) is None:
+                continue
+            value = finite_or_none(metrics.get(field))
+            if value is None or value < 0.0:
+                range_errors.append(f"{path}: metrics.{field}={metrics.get(field)} is invalid")
         for field in ("ood_auroc", "ood_fpr95"):
             if field in record and record[field] is not None:
                 value = finite_or_none(record[field])
@@ -198,6 +230,45 @@ def main() -> int:
     add_check(checks, "receipt_schema", not schema_errors, "Required receipt fields are present", len(schema_errors))
     add_check(checks, "metric_ranges", not range_errors, "Numeric metrics are within their valid ranges", len(range_errors))
     errors.extend(schema_errors + range_errors)
+
+    telemetry_errors: list[str] = []
+    for record in records:
+        if record.get("method") != "tda":
+            continue
+        metrics = record.get("metrics", {})
+        if not all(field in metrics for field in TDA_TELEMETRY_FIELDS):
+            continue
+        path = record.get("_path", "unknown")
+        total = int(metrics["total_samples"])
+        known = int(metrics["known_samples"])
+        ood = int(metrics["ood_samples"])
+        if known + ood != total:
+            telemetry_errors.append(f"{path}: known_samples + ood_samples != total_samples")
+        for prefix in ("positive", "negative"):
+            inserted = int(metrics[f"{prefix}_inserted_count"])
+            inserted_known = int(metrics[f"{prefix}_inserted_known_count"])
+            inserted_ood = int(metrics[f"{prefix}_inserted_ood_count"])
+            if inserted_known + inserted_ood != inserted:
+                telemetry_errors.append(f"{path}: {prefix} insertion provenance does not sum")
+            evicted = int(metrics[f"{prefix}_evicted_count"])
+            evicted_known = int(metrics[f"{prefix}_evicted_known_count"])
+            evicted_ood = int(metrics[f"{prefix}_evicted_ood_count"])
+            if evicted_known + evicted_ood != evicted:
+                telemetry_errors.append(f"{path}: {prefix} eviction provenance does not sum")
+            cache = float(metrics[f"{prefix}_cache_size"])
+            cache_known = int(metrics[f"{prefix}_cache_known_size"])
+            cache_ood = int(metrics[f"{prefix}_cache_ood_size"])
+            cache_untracked = int(metrics[f"{prefix}_cache_untracked_size"])
+            if cache_known + cache_ood + cache_untracked != int(cache):
+                telemetry_errors.append(f"{path}: {prefix} cache provenance does not sum")
+    add_check(
+        checks,
+        "tda_known_ood_telemetry",
+        not telemetry_errors,
+        "TDA insertion, eviction, and final cache provenance counts are internally consistent",
+        len(telemetry_errors),
+    )
+    errors.extend(telemetry_errors)
 
     summary = pd.read_csv(args.summary)
     summary_keyed = {
@@ -317,14 +388,21 @@ def main() -> int:
         risk_rows.append(row)
     risk_summary = pd.DataFrame(risk_rows)
 
-    findings.append(
-        {
-            "severity": "high",
-            "finding": "TDA receipts expose cache sizes and prediction changes but no update or rejection counts.",
-            "impact": "The current receipts cannot distinguish safe TDA behavior from cache updates caused by OOD items.",
-            "recommendation": "Instrument per-item TDA acceptance, known/OOD update counts, and final cache provenance before the held-out run.",
-        }
-    )
+    missing_tda_telemetry = [
+        record.get("_path", "unknown")
+        for record in records
+        if record.get("method") == "tda"
+        and any(field not in record.get("metrics", {}) for field in TDA_TELEMETRY_FIELDS)
+    ]
+    if missing_tda_telemetry:
+        findings.append(
+            {
+                "severity": "high",
+                "finding": "TDA receipts are missing the known/OOD cache telemetry fields.",
+                "impact": "Those receipts cannot distinguish safe TDA behavior from cache updates caused by OOD items.",
+                "recommendation": "Regenerate the stress matrix with the repaired TDA adapter before the held-out run.",
+            }
+        )
     findings.append(
         {
             "severity": "medium",

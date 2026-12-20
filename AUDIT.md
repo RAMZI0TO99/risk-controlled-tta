@@ -11,6 +11,23 @@ statistical defects below are repaired.
 No held-out corruption suite or third OOD source was launched during this
 audit.
 
+## Repair status after bounded telemetry rerun
+
+The bounded development matrix was rerun after the TDA telemetry repair. It
+contains 32 rows with fixed seeds 17 and 23, random and Dirichlet orders, clean
+and blur streams, and clean or 20% cross-domain contamination. TDA now retains
+stream item IDs in both caches and reports known/OOD insertions, evictions,
+prediction changes, and final cache provenance. The metric mask is used only
+after processing for these evaluation fields.
+
+This closes the earlier missing-TDA-telemetry implementation gap. It does not
+make TDA OOD-safe. TDA inserted OOD items and retained OOD cache entries on all
+16 contaminated bounded rows, while the repaired gated method recorded zero
+OOD updates. The historical locked stress receipts in
+`results/stress_matrix/17_23_29_31_37` were not regenerated in this slice, so
+the original receipt audit verdict and the held-out stop condition remain in
+force.
+
 ## Review coverage
 
 - Local receipt audit over 280 stress receipts
@@ -76,8 +93,10 @@ versions, decisions, latency, and memory.
 ### P1 fairness and observability defects
 
 EuroSAT class prompts use raw CamelCase names, the summary omits samples and
-prototype drift, rates mix known and OOD denominators, and TDA receipts omit
-update and rejection telemetry. The upstream TTA-VLM snapshot also needs a
+prototype drift, and rates mix known and OOD denominators. The bounded TDA
+receipt now includes update and cache provenance telemetry. The historical
+locked stress summary still needs to be regenerated before this repair can be
+verified against that protocol. The upstream TTA-VLM snapshot also needs a
 separate license and provenance review before publication claims.
 
 One review nuance is important. In-domain target labels are not passed directly

@@ -251,16 +251,16 @@ accuracy change of -0.78 percentage points, maximum drift of 0.000132, and a
 maximum single-class update count of 6. Lower scale 16 changed only one row,
 so scale 32 is the smallest setting with repeatable changes across both seeds.
 
-The bounded matrix was rerun with that setting and now compares Frozen CLIP,
+The initial bounded matrix was rerun with that setting and compared Frozen CLIP,
 the repaired gated method, and TDA in
 `results/dev_matrix/gated_repair_bounded/summary.csv`. Across all 32 rows,
 mean accuracy was 0.5869 for Frozen, 0.5857 for gated, and 0.5925 for TDA.
 Mean ECE was 0.1076, 0.1079, and 0.2591 respectively. Mean Brier score was
 0.4870, 0.4872, and 0.6336. TDA changed predictions much more often, with a
 mean change rate of 17.1%, while gated changes averaged 1.0% on known samples.
-The gated method recorded zero OOD updates in all contaminated rows. TDA cache
-sizes and prediction changes are logged, but its baseline adapter still lacks
-per-item known/OOD update provenance.
+The gated method recorded zero OOD updates in all contaminated rows. At that
+stage, TDA cache sizes and prediction changes were logged without per-item
+known/OOD update provenance. Repair slice 3 below adds that provenance.
 
 The bounded development matrix is now complete under
 `results/dev_matrix/gated_repair_bounded/summary.csv`. It contains 32 rows for
@@ -271,6 +271,28 @@ largest single-class update count was 7. Pet blur produced a nonzero prediction
 change rate of 0.78% without class collapse. EuroSAT produced no prediction
 changes in this small sample, so the repaired method is currently safe but
 conservative there.
+
+## Repair slice 3
+
+TDA cache entries now retain the stream item ID that admitted each feature.
+Positive and negative cache insertions and evictions return per-item events,
+and `evaluate_tda_stream` reports known/OOD insertion counts, eviction counts,
+prediction-change rates, and final cache occupancy by provenance. The metric
+mask is consulted only after processing for evaluation telemetry. It is not
+passed into TDA admission or inference.
+
+The bounded comparison was rerun with the new telemetry and still contains 32
+rows. The mean metrics are Frozen accuracy 0.5869, gated accuracy 0.5857, and
+TDA accuracy 0.5925. Mean ECE is 0.1076, 0.1079, and 0.2591 respectively.
+Mean Brier score is 0.4870, 0.4872, and 0.6336. Gated OOD updates remain zero
+in every contaminated row. TDA admits OOD items into its baseline caches on
+all 16 contaminated rows. Across those rows, mean OOD insertions are 13.0 in
+the positive cache and 5.31 in the negative cache, with mean final OOD cache
+occupancy of 6.50 and 3.50. This is now visible in the bounded summary rather
+than being hidden inside aggregate cache sizes.
+
+The new regression suite has 16 passing tests. The bounded receipt is
+`results/dev_matrix/gated_repair_bounded/summary.csv`.
 
 ## Known limitations
 

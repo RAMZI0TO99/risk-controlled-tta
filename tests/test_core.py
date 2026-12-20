@@ -11,7 +11,7 @@ from rctta.model import build_prompts
 from rctta.splits import get_or_create_stratified_split
 from rctta.stream_eval import calibrate_gate
 from rctta.streams import make_stream_indices
-from rctta.tta_vlm_adapter import TDAAdapter
+from rctta.tta_vlm_adapter import TDAAdapter, evaluate_tda_stream
 
 
 def test_stream_orders_are_deterministic_and_complete() -> None:
@@ -162,4 +162,43 @@ def test_tda_adapter_populates_positive_cache() -> None:
     probabilities, decision = adapter.process(feature, text_features, logit_scale=10.0)
     assert probabilities.shape == (1, 2)
     assert decision["positive_cache_size"] == 1
+    assert decision["positive_inserted"]
+
+
+def test_tda_stream_reports_known_ood_cache_provenance() -> None:
+    features = np.array(
+        [[0.4, 0.0], [0.0, 0.4], [-0.4, 0.0], [0.0, -0.4]],
+        dtype=np.float32,
+    )
+    targets = np.array([0, -1, 1, -1], dtype=np.int64)
+    text_features = np.eye(2, dtype=np.float32)
+    result = evaluate_tda_stream(
+        dataset_name="oxford_iiit_pet",
+        features=features,
+        targets=targets,
+        text_features=text_features,
+        logit_scale=5.0,
+        metric_mask=np.array([True, False, True, False]),
+    )
+
+    assert result.metrics["total_samples"] == 4
+    assert result.metrics["known_samples"] == 2
+    assert result.metrics["ood_samples"] == 2
+    assert result.metrics["positive_inserted_count"] == 4
+    assert (
+        result.metrics["positive_inserted_known_count"]
+        + result.metrics["positive_inserted_ood_count"]
+        == result.metrics["positive_inserted_count"]
+    )
+    assert result.metrics["negative_inserted_count"] == 4
+    assert (
+        result.metrics["negative_inserted_known_count"]
+        + result.metrics["negative_inserted_ood_count"]
+        == result.metrics["negative_inserted_count"]
+    )
+    assert result.metrics["positive_cache_known_size"] + result.metrics["positive_cache_ood_size"] == result.metrics["positive_cache_size"]
+    assert result.metrics["negative_cache_known_size"] + result.metrics["negative_cache_ood_size"] == result.metrics["negative_cache_size"]
+    assert np.isfinite(result.probabilities).all()
+    assert np.isfinite(result.metrics["prediction_change_rate_known"])
+    assert np.isfinite(result.metrics["prediction_change_rate_ood"])
 

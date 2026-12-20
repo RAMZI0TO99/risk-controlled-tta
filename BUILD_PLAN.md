@@ -189,5 +189,10 @@ The bounded comparison now includes Frozen CLIP and TDA. Frozen and gated have
 similar accuracy and calibration in this small matrix. TDA has a small mean
 accuracy advantage with a large calibration cost and much higher prediction
 volatility. The repaired gated method has zero measured OOD updates. TDA cache
-provenance remains a later telemetry repair.
+provenance and known/OOD update telemetry are now recorded. Cache entries carry
+stream item IDs, and the bounded summary reports per-cache known/OOD
+insertions, evictions, final occupancy, and prediction-change rates. The
+rerun still shows TDA admitting OOD items on all 16 contaminated rows, while
+the repaired gated method records zero OOD updates. The 32-row bounded receipt
+is in `results/dev_matrix/gated_repair_bounded/summary.csv`.
 

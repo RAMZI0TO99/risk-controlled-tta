@@ -284,8 +284,71 @@ def main() -> int:
                                 "tda_ece": tda.metrics["ece"],
                                 "tda_brier": tda.metrics["brier"],
                                 "tda_prediction_change_rate": tda.metrics["prediction_change_rate"],
+                                "tda_prediction_change_rate_known": tda.metrics[
+                                    "prediction_change_rate_known"
+                                ],
+                                "tda_prediction_change_rate_ood": tda.metrics[
+                                    "prediction_change_rate_ood"
+                                ],
+                                "tda_total_samples": tda.metrics["total_samples"],
+                                "tda_known_samples": tda.metrics["known_samples"],
+                                "tda_ood_samples": tda.metrics["ood_samples"],
                                 "tda_positive_cache_size": tda.metrics["positive_cache_size"],
                                 "tda_negative_cache_size": tda.metrics["negative_cache_size"],
+                                "tda_positive_cache_known_size": tda.metrics[
+                                    "positive_cache_known_size"
+                                ],
+                                "tda_positive_cache_ood_size": tda.metrics[
+                                    "positive_cache_ood_size"
+                                ],
+                                "tda_positive_cache_untracked_size": tda.metrics[
+                                    "positive_cache_untracked_size"
+                                ],
+                                "tda_negative_cache_known_size": tda.metrics[
+                                    "negative_cache_known_size"
+                                ],
+                                "tda_negative_cache_ood_size": tda.metrics[
+                                    "negative_cache_ood_size"
+                                ],
+                                "tda_negative_cache_untracked_size": tda.metrics[
+                                    "negative_cache_untracked_size"
+                                ],
+                                "tda_positive_inserted_count": tda.metrics[
+                                    "positive_inserted_count"
+                                ],
+                                "tda_positive_inserted_known_count": tda.metrics[
+                                    "positive_inserted_known_count"
+                                ],
+                                "tda_positive_inserted_ood_count": tda.metrics[
+                                    "positive_inserted_ood_count"
+                                ],
+                                "tda_negative_inserted_count": tda.metrics[
+                                    "negative_inserted_count"
+                                ],
+                                "tda_negative_inserted_known_count": tda.metrics[
+                                    "negative_inserted_known_count"
+                                ],
+                                "tda_negative_inserted_ood_count": tda.metrics[
+                                    "negative_inserted_ood_count"
+                                ],
+                                "tda_positive_evicted_count": tda.metrics[
+                                    "positive_evicted_count"
+                                ],
+                                "tda_positive_evicted_known_count": tda.metrics[
+                                    "positive_evicted_known_count"
+                                ],
+                                "tda_positive_evicted_ood_count": tda.metrics[
+                                    "positive_evicted_ood_count"
+                                ],
+                                "tda_negative_evicted_count": tda.metrics[
+                                    "negative_evicted_count"
+                                ],
+                                "tda_negative_evicted_known_count": tda.metrics[
+                                    "negative_evicted_known_count"
+                                ],
+                                "tda_negative_evicted_ood_count": tda.metrics[
+                                    "negative_evicted_ood_count"
+                                ],
                                 **action,
                             }
                         )
