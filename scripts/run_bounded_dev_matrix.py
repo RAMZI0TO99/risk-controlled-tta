@@ -12,10 +12,12 @@ import numpy as np
 from rctta.config import load_config
 from rctta.datasets import CorruptedDataset, load_dataset
 from rctta.evaluate import encode_probabilities, evaluate_zero_shot
+from rctta.metrics import classification_metrics
 from rctta.model import FrozenCLIP
 from rctta.splits import get_or_create_stratified_split
 from rctta.stream_eval import calibrate_gate, embedding_ood_scores, evaluate_gated_stream
 from rctta.streams import make_stream_indices
+from rctta.tta_vlm_adapter import evaluate_tda_stream
 
 DATASETS = ("oxford_iiit_pet", "eurosat")
 ORDERS = ("random", "dirichlet")
@@ -251,8 +253,19 @@ def main() -> int:
                             enable_updates=True,
                             metric_mask=known_mask,
                         )
+                        tda = evaluate_tda_stream(
+                            dataset_name=dataset_name,
+                            features=ordered_features,
+                            targets=ordered_labels,
+                            text_features=text_features,
+                            logit_scale=float(clip.logit_scale.item()),
+                            metric_mask=known_mask,
+                        )
                         action = summarize_actions(
                             gated["decisions"], known_mask, gated["metrics"], calibrated.ood_threshold
+                        )
+                        frozen_metrics = classification_metrics(
+                            ordered_probabilities[known_mask], ordered_labels[known_mask]
                         )
                         records.append(
                             {
@@ -261,12 +274,18 @@ def main() -> int:
                                 "contamination": contamination,
                                 "stream_order": order,
                                 "seed": seed,
-                                "frozen_accuracy": float(
-                                    (ordered_probabilities[known_mask].argmax(axis=1) == ordered_labels[known_mask]).mean()
-                                ),
+                                "frozen_accuracy": frozen_metrics["accuracy"],
+                                "frozen_ece": frozen_metrics["ece"],
+                                "frozen_brier": frozen_metrics["brier"],
                                 "gated_accuracy": gated["metrics"]["accuracy"],
                                 "gated_ece": gated["metrics"]["ece"],
                                 "gated_brier": gated["metrics"]["brier"],
+                                "tda_accuracy": tda.metrics["accuracy"],
+                                "tda_ece": tda.metrics["ece"],
+                                "tda_brier": tda.metrics["brier"],
+                                "tda_prediction_change_rate": tda.metrics["prediction_change_rate"],
+                                "tda_positive_cache_size": tda.metrics["positive_cache_size"],
+                                "tda_negative_cache_size": tda.metrics["negative_cache_size"],
                                 **action,
                             }
                         )

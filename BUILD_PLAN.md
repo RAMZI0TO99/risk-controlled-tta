@@ -185,3 +185,9 @@ keeps OOD updates at zero, and has a sub-one-point worst accuracy change in the
 bounded sample. This remains a development setting until the telemetry and
 statistical repairs are complete.
 
+The bounded comparison now includes Frozen CLIP and TDA. Frozen and gated have
+similar accuracy and calibration in this small matrix. TDA has a small mean
+accuracy advantage with a large calibration cost and much higher prediction
+volatility. The repaired gated method has zero measured OOD updates. TDA cache
+provenance remains a later telemetry repair.
+

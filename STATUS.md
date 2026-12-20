@@ -251,6 +251,17 @@ accuracy change of -0.78 percentage points, maximum drift of 0.000132, and a
 maximum single-class update count of 6. Lower scale 16 changed only one row,
 so scale 32 is the smallest setting with repeatable changes across both seeds.
 
+The bounded matrix was rerun with that setting and now compares Frozen CLIP,
+the repaired gated method, and TDA in
+`results/dev_matrix/gated_repair_bounded/summary.csv`. Across all 32 rows,
+mean accuracy was 0.5869 for Frozen, 0.5857 for gated, and 0.5925 for TDA.
+Mean ECE was 0.1076, 0.1079, and 0.2591 respectively. Mean Brier score was
+0.4870, 0.4872, and 0.6336. TDA changed predictions much more often, with a
+mean change rate of 17.1%, while gated changes averaged 1.0% on known samples.
+The gated method recorded zero OOD updates in all contaminated rows. TDA cache
+sizes and prediction changes are logged, but its baseline adapter still lacks
+per-item known/OOD update provenance.
+
 The bounded development matrix is now complete under
 `results/dev_matrix/gated_repair_bounded/summary.csv`. It contains 32 rows for
 Pet and EuroSAT, seeds 17 and 23, random and Dirichlet orders, clean and blur
