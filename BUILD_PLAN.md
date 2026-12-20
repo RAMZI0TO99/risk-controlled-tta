@@ -198,10 +198,16 @@ is in `results/dev_matrix/gated_repair_bounded/summary.csv`.
 
 The locked five-seed stress matrix was then regenerated with the repaired TDA
 telemetry. It produced 280 receipts and 108 paired-interval records under
-`results/stress_matrix/17_23_29_31_37`. The receipt audit passed all nine
-checks, including summary completeness, gated known/OOD action telemetry, and
-TDA known/OOD insertion, eviction, and final cache provenance consistency, with
-zero blocking findings and zero remaining findings. TDA retained OOD cache
-entries on all 60 contaminated receipts. Shared detector scores remain in the
-summary alongside method-specific action metrics.
+`results/stress_matrix/17_23_29_31_37`. The receipt audit passed all eleven
+checks, including lock and sidecar provenance, summary completeness, gated
+known/OOD action telemetry, and TDA known/OOD insertion, eviction, and final
+cache provenance consistency, with zero blocking findings and zero remaining
+findings. TDA retained OOD cache entries on all 60 contaminated receipts.
+Shared detector scores remain in the summary alongside method-specific action
+metrics.
+
+The confidence intervals now use a paired hierarchical bootstrap over five
+seed-stream blocks and shared within-block known-item resamples. The lock
+contains the config, split, code, runtime, and interval-contract hashes needed
+to reject protocol drift before a runner consumes the evaluation artifacts.
 

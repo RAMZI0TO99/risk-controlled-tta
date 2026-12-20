@@ -302,7 +302,8 @@ Pet and EuroSAT, random and Dirichlet orders, four severity-3 corruptions, and
 receipts and 108 paired-interval records under
 `results/stress_matrix/17_23_29_31_37`.
 
-The receipt audit passed all nine checks. JSON parsing, locked completeness,
+The receipt audit passed all eleven checks. Evaluation-lock provenance,
+receipt and observation-sidecar provenance, JSON parsing, locked completeness,
 schema, metric ranges, method-specific known/OOD action telemetry, TDA
 provenance consistency, summary parity, paired base metrics, and shared OOD
 metric invariance all pass. The audit has zero blocking findings and zero
@@ -318,7 +319,24 @@ cache entries on all 60 contaminated receipts. Their mean OOD insertions were
 The regenerated audit report is
 `results/stress_matrix/17_23_29_31_37/receipt_audit.md`. These are still
 development diagnostics. The held-out gate remains closed for the remaining
-statistical and held-out protocol work.
+held-out design and acceptance work.
+
+## Repair slice 4
+
+The evaluation lock now records canonical hashes for the resolved pilot
+configuration, protocol source files, the EuroSAT split manifest, and the
+runtime. Stress and comparison runners read datasets, orders, seeds, and
+stress scenarios from that lock. Each stress receipt carries the lock and
+config hashes, code hash, runtime, split-manifest hash, calibration thresholds,
+stream contract, and a hashed observation sidecar.
+
+The old seed-scalar bootstrap has been replaced by a paired hierarchical
+bootstrap. Each interval resamples the five dataset/scenario/order/seed blocks
+and resamples known target items within each selected block using shared item
+indices for TDA and gated probabilities. The lock records the method,
+block unit, within-block unit, 20,000 outer resamples, and 64 within-block
+resamples. The regenerated intervals are in
+`results/stress_matrix/17_23_29_31_37/paired_intervals.csv`.
 
 ## Known limitations
 

@@ -27,12 +27,19 @@ OOD updates in that bounded run.
 
 The locked stress matrix has now been regenerated with all five locked seeds.
 It contains 280 receipts and 108 paired-interval records. The receipt audit
-passes all nine checks with zero blocking findings and zero remaining findings.
-The TDA telemetry check confirms that known/OOD insertion, eviction, and final
-cache provenance counts are internally consistent across all 140 TDA receipts.
-Gated receipts now include known/OOD admission, update, rejection, and
-prediction-change fields. TDA retained OOD cache entries on all 60 contaminated
-receipts.
+passes all eleven checks with zero blocking findings and zero remaining
+findings. The lock and receipt provenance checks validate the config, protocol
+code, split manifest, runtime, and observation sidecars. The TDA telemetry
+check confirms that known/OOD insertion, eviction, and final cache provenance
+counts are internally consistent across all 140 TDA receipts. Gated receipts
+now include known/OOD admission, update, rejection, and prediction-change
+fields. TDA retained OOD cache entries on all 60 contaminated receipts.
+
+The paired intervals now use `paired_hierarchical_bootstrap` with five
+dataset/scenario/order/seed blocks and shared within-block known-target item
+resampling. The interval contract is recorded in
+`configs/evaluation_lock.yaml` and the 108 records are in
+`results/stress_matrix/17_23_29_31_37/paired_intervals.csv`.
 
 ## Review coverage
 
@@ -47,9 +54,10 @@ receipts.
 
 ## Local audit result
 
-The regenerated audit passes JSON parsing, locked receipt completeness, schema
-presence, metric ranges, method-specific known/OOD action telemetry, TDA
-known/OOD telemetry consistency, summary parity, paired base metrics, and
+The regenerated audit passes evaluation-lock provenance, receipt and
+observation-sidecar provenance, JSON parsing, locked receipt completeness,
+schema presence, metric ranges, method-specific known/OOD action telemetry,
+TDA known/OOD telemetry consistency, summary parity, paired base metrics, and
 shared OOD metric invariance. It reports no findings and no blocking findings.
 
 The generated artifacts are
@@ -90,11 +98,13 @@ OOD preservation.
 
 ### P1 statistical and provenance defects
 
-The reported percentile intervals bootstrap five seed-level scalars instead of
-paired stream samples or a hierarchical block design. The lock does not hash
-the resolved pilot configuration, runners do not read the lock as their source
-of truth, and receipts omit thresholds, split manifests, code hashes, runtime
-versions, decisions, latency, and memory.
+The paired interval and evaluation-lock provenance findings are resolved. The
+intervals use shared known-item observation sidecars within five seed-stream
+blocks. The lock hashes the resolved config, protocol source files, split
+manifest, and runtime, and the runners verify it before execution. Receipts
+carry calibration thresholds, stream contracts, provenance, and observation
+sidecar hashes. Held-out receipts still need the final deployment-specific
+acceptance fields before publication claims.
 
 ### P1 fairness and observability defects
 
