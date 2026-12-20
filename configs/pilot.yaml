@@ -37,10 +37,11 @@ adaptation:
   method: gated_anchor_prototype
   ema_rate: 0.05
   anchor_cosine_floor: 0.98
+  visual_residual_scale: 1.0
+  max_logit_delta: 1.0
   max_updates_per_class: 64
   use_augmentation_agreement: true
   use_ood_gate: true
-  require_prediction_consistency: true
   shift_quantile: 0.90
   confidence_quantile: 0.10
   min_pseudolabel_precision: 0.90

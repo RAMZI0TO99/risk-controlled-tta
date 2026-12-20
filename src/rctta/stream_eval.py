@@ -7,7 +7,6 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 import torch.nn.functional as F
-from sklearn.metrics import roc_auc_score, roc_curve
 
 from .adaptation import PrototypeState, ReliabilityGate
 from .metrics import classification_metrics
@@ -31,19 +30,6 @@ def embedding_ood_scores(features: np.ndarray, text_features: np.ndarray) -> np.
     return (1.0 - (image @ text.T).max(dim=1).values).numpy()
 
 
-def _ood_threshold(known_scores: np.ndarray, unknown_scores: np.ndarray) -> tuple[float, float]:
-    scores = np.concatenate([known_scores, unknown_scores])
-    labels = np.concatenate([np.zeros(len(known_scores)), np.ones(len(unknown_scores))])
-    false_positive_rate, true_positive_rate, thresholds = roc_curve(labels, scores)
-    finite = np.isfinite(thresholds)
-    if not np.any(finite):
-        return float(np.quantile(known_scores, 0.95)), float(roc_auc_score(labels, scores))
-    utility = true_positive_rate - false_positive_rate
-    utility[~finite] = -np.inf
-    index = int(np.argmax(utility))
-    return float(thresholds[index]), float(roc_auc_score(labels, scores))
-
-
 def _precision_threshold(confidence: np.ndarray, correct: np.ndarray, target_precision: float) -> float:
     order = np.argsort(-confidence)
     ordered_correct = correct[order].astype(np.float64)
@@ -63,7 +49,6 @@ def calibrate_gate(
     confidence_quantile: float = 0.10,
     agreement_threshold: float = 1.0,
     ood_quantile: float = 0.95,
-    ood_probabilities: np.ndarray | None = None,
     known_ood_scores: np.ndarray | None = None,
     unknown_ood_scores: np.ndarray | None = None,
     min_pseudolabel_precision: float | None = 0.90,
@@ -92,17 +77,16 @@ def calibrate_gate(
         confidence_threshold = float(np.quantile(confidence_pool, confidence_quantile))
     else:
         confidence_threshold = _precision_threshold(confidence, correct, min_pseudolabel_precision)
-    ood_scores = 1.0 - confidence if known_ood_scores is None else known_ood_scores
-    ood_dev_auroc = None
     if unknown_ood_scores is not None:
-        ood_threshold, ood_dev_auroc = _ood_threshold(ood_scores, unknown_ood_scores)
-    elif ood_probabilities is not None:
-        ood_threshold, ood_dev_auroc = _ood_threshold(ood_scores, 1.0 - ood_probabilities.max(axis=1))
-    else:
-        ood_threshold = float(np.quantile(ood_scores, ood_quantile))
+        raise ValueError("source-only calibration forbids unknown_ood_scores")
+    ood_scores = 1.0 - confidence if known_ood_scores is None else np.asarray(known_ood_scores)
+    if len(ood_scores) == 0:
+        raise ValueError("source-only OOD calibration requires known source scores")
+    ood_threshold = float(np.quantile(ood_scores, ood_quantile))
+    ood_dev_auroc = None
     return CalibratedGate(
         source_mean=mean.astype(np.float32),
-        shift_threshold=0.0,
+        shift_threshold=float(np.quantile(shift_scores, shift_quantile)),
         class_means=class_means.astype(np.float32),
         class_shift_thresholds=class_shift_thresholds.astype(np.float32),
         confidence_threshold=confidence_threshold,
@@ -123,13 +107,20 @@ def evaluate_gated_stream(
     ema_rate: float,
     anchor_cosine_floor: float,
     max_updates_per_class: int,
+    visual_residual_scale: float = 1.0,
+    max_logit_delta: float = 1.0,
     agreements: np.ndarray | None = None,
     ood_scores: np.ndarray | None = None,
-    require_prediction_consistency: bool = True,
     enable_updates: bool = True,
     metric_mask: np.ndarray | None = None,
 ) -> dict[str, object]:
-    state = PrototypeState(torch.from_numpy(text_features).float(), max_updates_per_class)
+    state = PrototypeState(
+        torch.from_numpy(text_features).float(),
+        max_updates_per_class,
+        visual_anchors=torch.from_numpy(calibrated.class_means).float(),
+        visual_residual_scale=visual_residual_scale,
+        max_logit_delta=max_logit_delta,
+    )
     gate = ReliabilityGate(
         calibrated.shift_threshold,
         calibrated.confidence_threshold,
@@ -161,9 +152,9 @@ def evaluate_gated_stream(
         adapted_probability = torch.softmax(adapted_logits, dim=-1).squeeze(0).numpy()
         adapted_prediction = int(adapted_probability.argmax())
         base_prediction = int(base_predictions[index])
-        consistent = not require_prediction_consistency or adapted_prediction == base_prediction
-        effective_adapt = decision.adapt and consistent and enable_updates
-        probabilities.append(adapted_probability if effective_adapt else base_probability)
+        effective_adapt = decision.adapt and enable_updates
+        use_adapted_inference = decision.ood_score <= calibrated.ood_threshold
+        probabilities.append(adapted_probability if use_adapted_inference else base_probability)
         update = state.update(
             feature,
             base_prediction,
@@ -174,7 +165,9 @@ def evaluate_gated_stream(
         decisions.append(
             {
                 "adapt": effective_adapt,
-                "reason": decision.reason if consistent else decision.reason + ",prediction_mismatch",
+                "inference_adapted": use_adapted_inference,
+                "prediction_change": adapted_prediction != base_prediction,
+                "reason": decision.reason,
                 "shift_score": decision.shift_score,
                 "confidence": decision.confidence,
                 "agreement": decision.agreement,

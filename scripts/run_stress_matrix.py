@@ -148,9 +148,6 @@ def main() -> int:
                 known_ood_scores=embedding_ood_scores(
                     source_result["features"], text_features.cpu().numpy()
                 ),
-                unknown_ood_scores=embedding_ood_scores(
-                    ood_encoded["features"], text_features.cpu().numpy()
-                ),
             )
             text_numpy = text_features.cpu().numpy()
             scenarios: list[tuple[str, dict, np.ndarray]] = []
@@ -216,9 +213,10 @@ def main() -> int:
                         ema_rate=adaptation["ema_rate"],
                         anchor_cosine_floor=adaptation["anchor_cosine_floor"],
                         max_updates_per_class=adaptation["max_updates_per_class"],
+                        visual_residual_scale=adaptation["visual_residual_scale"],
+                        max_logit_delta=adaptation["max_logit_delta"],
                         agreements=agreements,
                         ood_scores=scores,
-                        require_prediction_consistency=adaptation["require_prediction_consistency"],
                         enable_updates=True,
                         metric_mask=known_mask,
                     )

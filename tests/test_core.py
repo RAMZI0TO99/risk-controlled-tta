@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 import torch
 from PIL import Image
 
@@ -70,7 +71,8 @@ def test_eurosat_prompt_names_are_canonical() -> None:
 
 def test_gate_requires_all_checks() -> None:
     gate = ReliabilityGate(0.5, 0.8, 0.9, 0.2)
-    assert gate.decide(shift_score=0.6, confidence=0.9, agreement=0.95, ood_score=0.1).adapt
+    assert gate.decide(shift_score=0.4, confidence=0.9, agreement=0.95, ood_score=0.1).adapt
+    assert not gate.decide(shift_score=0.6, confidence=0.9, agreement=0.95, ood_score=0.1).adapt
     assert not gate.decide(shift_score=0.6, confidence=0.7, agreement=0.95, ood_score=0.1).adapt
 
 
@@ -88,6 +90,24 @@ def test_anchor_projection_bounds_prototype_drift() -> None:
     assert float(torch.dot(state.current[0], state.base[0])) >= 0.95 - 1e-5
 
 
+def test_visual_residual_starts_at_frozen_logits() -> None:
+    text = torch.tensor([[1.0, 0.0], [0.0, 1.0]])
+    visual = torch.tensor([[0.0, 1.0], [1.0, 0.0]])
+    state = PrototypeState(text, visual_anchors=visual, max_logit_delta=0.5)
+    feature = torch.tensor([[1.0, 0.0]])
+    before = state.logits(feature, 10.0)
+    state.update(
+        feature.squeeze(0),
+        0,
+        ema_rate=1.0,
+        cosine_floor=0.0,
+        allowed=True,
+    )
+    after = state.logits(feature, 10.0)
+    assert torch.allclose(before, torch.tensor([[10.0, 0.0]]))
+    assert torch.max(torch.abs(after - before)) <= 0.5 + 1e-6
+
+
 def test_metrics_return_expected_keys() -> None:
     probabilities = np.array([[0.8, 0.2], [0.4, 0.6]])
     targets = np.array([0, 1])
@@ -103,7 +123,22 @@ def test_gate_calibration_produces_finite_thresholds() -> None:
     calibrated = calibrate_gate(features, probabilities, np.arange(3))
     assert np.isfinite(calibrated.shift_threshold)
     assert np.isfinite(calibrated.confidence_threshold)
+    assert calibrated.shift_threshold > 0.0
     assert calibrated.class_means.shape == (3, 3)
+
+
+def test_gate_calibration_rejects_evaluation_ood_scores() -> None:
+    features = np.eye(3, dtype=np.float32)
+    probabilities = np.full((3, 3), 0.1, dtype=np.float32)
+    probabilities[np.arange(3), np.arange(3)] = 0.8
+    with pytest.raises(ValueError, match="source-only"):
+        calibrate_gate(
+            features,
+            probabilities,
+            np.arange(3),
+            known_ood_scores=np.array([0.1, 0.2, 0.3]),
+            unknown_ood_scores=np.array([0.8, 0.9]),
+        )
 
 
 def test_noise_corruption_is_deterministic() -> None:

@@ -223,8 +223,24 @@ identity to avoid cross-seed collisions.
 
 The regression suite now has 13 passing tests covering split reuse, prompt
 normalization, Dirichlet alpha sensitivity, OOD interleaving, and corruption
-seed separation. The next slice must repair adaptation and source-only OOD
-calibration before any result is considered current.
+seed separation.
+
+## Repair slice 2
+
+Adaptation now keeps frozen text prototypes intact and updates same-modality
+visual anchors through bounded residual logits. Update admission uses an
+in-distribution shift upper bound, source confidence, augmentation agreement,
+and a source-calibrated OOD threshold. Inference is separated from update
+admission, and the old prediction-consistency top-1 no-op is removed.
+
+OOD calibration now rejects evaluation-pool scores and uses only source known
+scores. The comparison and pilot runners no longer fit thresholds on an OOD
+evaluation pool. The development suite has 15 passing tests covering bounded
+visual residuals, nonzero shift calibration, and source-only OOD enforcement.
+
+The matrices have not been rerun after this slice. Existing results remain
+exploratory until the new adaptation behavior receives a bounded development
+matrix and the remaining telemetry and statistical repairs are complete.
 
 ## Known limitations
 

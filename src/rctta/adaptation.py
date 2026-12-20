@@ -42,7 +42,7 @@ class ReliabilityGate:
     ) -> GateDecision:
         effective_shift_threshold = self.shift_threshold if shift_threshold is None else shift_threshold
         checks = {
-            "shift": shift_score >= effective_shift_threshold,
+            "shift": shift_score <= effective_shift_threshold,
             "confidence": confidence >= self.confidence_threshold,
             "agreement": agreement >= self.agreement_threshold,
             "ood": ood_score <= self.ood_threshold,
@@ -77,17 +77,38 @@ def _project_to_anchor(candidate: torch.Tensor, anchor: torch.Tensor, cosine_flo
 
 
 class PrototypeState:
-    """Mutable class prototypes with a frozen anchor and bounded updates."""
+    """Visual-anchor updates with bounded residual logits over frozen text logits."""
 
-    def __init__(self, base_prototypes: torch.Tensor, max_updates_per_class: int = 64) -> None:
+    def __init__(
+        self,
+        base_prototypes: torch.Tensor,
+        max_updates_per_class: int = 64,
+        *,
+        visual_anchors: torch.Tensor | None = None,
+        visual_residual_scale: float = 1.0,
+        max_logit_delta: float = 1.0,
+    ) -> None:
         self.base = F.normalize(base_prototypes.detach().float(), dim=-1)
-        self.current = self.base.clone()
+        visual_base = self.base if visual_anchors is None else visual_anchors
+        self.visual_base = F.normalize(visual_base.detach().float(), dim=-1)
+        if self.visual_base.shape != self.base.shape:
+            raise ValueError("visual_anchors must have the same shape as base_prototypes")
+        self.visual_current = self.visual_base.clone()
+        self.current = self.visual_current
         self.update_counts = torch.zeros(self.base.shape[0], dtype=torch.long, device=self.base.device)
         self.max_updates_per_class = max_updates_per_class
+        self.visual_residual_scale = float(visual_residual_scale)
+        self.max_logit_delta = float(max_logit_delta)
 
     def logits(self, image_features: torch.Tensor, scale: float | torch.Tensor) -> torch.Tensor:
         scale_tensor = torch.as_tensor(scale, dtype=image_features.dtype, device=image_features.device)
-        return scale_tensor * image_features @ self.current.to(image_features.device).T
+        base_logits = scale_tensor * image_features @ self.base.to(image_features.device).T
+        visual_delta = self.visual_residual_scale * (
+            image_features @ self.visual_current.to(image_features.device).T
+            - image_features @ self.visual_base.to(image_features.device).T
+        )
+        visual_delta = visual_delta.clamp(-self.max_logit_delta, self.max_logit_delta)
+        return base_logits + visual_delta
 
     def update(
         self,
@@ -103,16 +124,16 @@ class PrototypeState:
         if self.update_counts[pseudo_label] >= self.max_updates_per_class:
             return {"updated": False, "drift": self.drift(pseudo_label)}
         feature = F.normalize(image_feature.detach().float(), dim=-1)
-        old = self.current[pseudo_label].clone()
+        old = self.visual_current[pseudo_label].clone()
         candidate = F.normalize((1.0 - ema_rate) * old + ema_rate * feature, dim=-1)
-        candidate = _project_to_anchor(candidate, self.base[pseudo_label], cosine_floor)
-        self.current[pseudo_label] = candidate
+        candidate = _project_to_anchor(candidate, self.visual_base[pseudo_label], cosine_floor)
+        self.visual_current[pseudo_label] = candidate
         self.update_counts[pseudo_label] += 1
         return {"updated": True, "drift": self.drift(pseudo_label)}
 
     def drift(self, class_index: int | None = None) -> float:
-        current = self.current if class_index is None else self.current[class_index]
-        base = self.base if class_index is None else self.base[class_index]
+        current = self.visual_current if class_index is None else self.visual_current[class_index]
+        base = self.visual_base if class_index is None else self.visual_base[class_index]
         cosine = (current * base).sum(dim=-1).clamp(-1.0, 1.0)
         return float((1.0 - cosine).mean())
 

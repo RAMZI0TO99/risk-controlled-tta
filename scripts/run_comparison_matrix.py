@@ -11,7 +11,7 @@ import numpy as np
 
 from rctta.config import load_config
 from rctta.datasets import load_dataset
-from rctta.evaluate import encode_probabilities, evaluate_zero_shot
+from rctta.evaluate import evaluate_zero_shot
 from rctta.metrics import classification_metrics
 from rctta.model import FrozenCLIP
 from rctta.splits import get_or_create_stratified_split
@@ -127,15 +127,6 @@ def main() -> int:
                     target_result["probabilities"], target_result["targets"]
                 )
             text_features = clip.encode_text(class_names)
-            ood_name = "eurosat" if dataset_name == "oxford_iiit_pet" else "oxford_iiit_pet"
-            ood_split = "test" if ood_name == "oxford_iiit_pet" else None
-            ood_info = load_dataset(ood_name, config["project"]["data_root"], clip.preprocess, ood_split)
-            ood_encoded = encode_probabilities(
-                clip,
-                ood_info.dataset,
-                np.arange(min(256, len(ood_info.labels)), dtype=np.int64),
-                text_features,
-            )
             adaptation = config["adaptation"]
             calibrated = calibrate_gate(
                 source_result["features"],
@@ -148,9 +139,6 @@ def main() -> int:
                 min_pseudolabel_precision=adaptation["min_pseudolabel_precision"],
                 known_ood_scores=embedding_ood_scores(
                     source_result["features"], text_features.cpu().numpy()
-                ),
-                unknown_ood_scores=embedding_ood_scores(
-                    ood_encoded["features"], text_features.cpu().numpy()
                 ),
             )
             text_features_numpy = text_features.cpu().numpy()
@@ -196,9 +184,10 @@ def main() -> int:
                     ema_rate=adaptation["ema_rate"],
                     anchor_cosine_floor=adaptation["anchor_cosine_floor"],
                     max_updates_per_class=adaptation["max_updates_per_class"],
+                    visual_residual_scale=adaptation["visual_residual_scale"],
+                    max_logit_delta=adaptation["max_logit_delta"],
                     agreements=agreements,
                     ood_scores=embedding_ood_scores(features, text_features_numpy),
-                    require_prediction_consistency=adaptation["require_prediction_consistency"],
                     enable_updates=True,
                 )
                 gated_receipt = {

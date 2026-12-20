@@ -163,6 +163,13 @@ Repair slice 1 is now complete for fixed splits, prompt normalization, and
 stream generation. The persisted EuroSAT split is under
 `configs/splits/eurosat_split.json`. The new stream tests pass, and the old
 stress receipts remain exploratory because they were produced before this
-repair. Adaptation and source-only calibration are the next implementation
-slice.
+repair.
+
+Repair slice 2 is now implemented. Gated adaptation uses visual-anchor updates
+with bounded residual logits over frozen text logits, and inference no longer
+falls back to frozen predictions because of a prediction-consistency veto.
+`calibrate_gate` rejects evaluation OOD scores and computes its OOD threshold
+from source known scores only. Fifteen development tests pass. The next check
+is a bounded development matrix to verify that adaptation changes predictions
+without collapse and rejects OOD updates before any held-out run.
 

@@ -11,7 +11,7 @@ import numpy as np
 from rctta.config import load_config
 from rctta.corruptions import CORRUPTIONS
 from rctta.datasets import CorruptedDataset, load_dataset
-from rctta.evaluate import encode_probabilities, evaluate_zero_shot
+from rctta.evaluate import evaluate_zero_shot
 from rctta.metrics import classification_metrics
 from rctta.model import FrozenCLIP
 from rctta.splits import stratified_indices
@@ -110,19 +110,6 @@ def main() -> int:
         )
 
     text_features = clip.encode_text(class_names)
-    ood_encoded = None
-    if adaptation["use_ood_gate"]:
-        ood_name = "eurosat" if args.dataset == "oxford_iiit_pet" else "oxford_iiit_pet"
-        ood_split = "test" if ood_name == "oxford_iiit_pet" else None
-        ood_info = load_dataset(ood_name, config["project"]["data_root"], clip.preprocess, ood_split)
-        ood_count = min(256, len(ood_info.labels))
-        ood_encoded = encode_probabilities(
-            clip,
-            ood_info.dataset,
-            np.arange(ood_count, dtype=np.int64),
-            text_features,
-        )
-
     calibrated = calibrate_gate(
         source_result["features"],
         source_result["probabilities"],
@@ -133,23 +120,16 @@ def main() -> int:
         ood_quantile=adaptation["ood_quantile"],
         min_pseudolabel_precision=adaptation["min_pseudolabel_precision"],
         known_ood_scores=embedding_ood_scores(source_result["features"], text_features.cpu().numpy()),
-        unknown_ood_scores=(
-            embedding_ood_scores(ood_encoded["features"], text_features.cpu().numpy())
-            if ood_encoded is not None
-            else None
-        ),
     )
     text_features = text_features.cpu().numpy()
     if args.ablation == "unconstrained":
         anchor_cosine_floor = -1.0
-        require_prediction_consistency = False
     else:
         anchor_cosine_floor = (
             adaptation["anchor_cosine_floor"]
             if args.anchor_cosine_floor is None
             else args.anchor_cosine_floor
         )
-        require_prediction_consistency = adaptation["require_prediction_consistency"]
     enable_updates = args.ablation != "no_update"
     gated = evaluate_gated_stream(
         features=target_result["features"],
@@ -161,9 +141,10 @@ def main() -> int:
         ema_rate=adaptation["ema_rate"] if args.ema_rate is None else args.ema_rate,
         anchor_cosine_floor=anchor_cosine_floor,
         max_updates_per_class=adaptation["max_updates_per_class"],
+        visual_residual_scale=adaptation["visual_residual_scale"],
+        max_logit_delta=adaptation["max_logit_delta"],
         agreements=target_result.get("agreements"),
         ood_scores=embedding_ood_scores(target_result["features"], text_features),
-        require_prediction_consistency=require_prediction_consistency,
         enable_updates=enable_updates,
     )
     stream_name = args.stream_order
