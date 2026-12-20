@@ -18,6 +18,7 @@ datasets:
     - oxford_iiit_pet
     - eurosat
   ood_source: cross_domain_pilot
+  split_seed: 17
   calibration_fraction: 0.15
   target_fraction: 0.35
 
@@ -27,6 +28,8 @@ stream:
     - class_blocks
     - dirichlet
   dirichlet_alpha: 0.3
+  dirichlet_num_slots: 20
+  ood_interleave: uniform
   batch_size: 1
   seed: 17
 

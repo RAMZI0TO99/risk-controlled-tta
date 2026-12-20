@@ -14,7 +14,7 @@ from rctta.datasets import load_dataset
 from rctta.evaluate import encode_probabilities, evaluate_zero_shot
 from rctta.metrics import classification_metrics
 from rctta.model import FrozenCLIP
-from rctta.splits import stratified_indices
+from rctta.splits import get_or_create_stratified_split
 from rctta.stream_eval import calibrate_gate, embedding_ood_scores, evaluate_gated_stream
 from rctta.streams import make_stream_indices
 from rctta.tta_vlm_adapter import evaluate_tda_stream
@@ -34,7 +34,9 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def prepare_dataset(dataset_name: str, clip: FrozenCLIP, config: dict, seed: int) -> tuple:
+def prepare_dataset(
+    dataset_name: str, clip: FrozenCLIP, config: dict, split_seed: int, manifest_dir: Path
+) -> tuple:
     root = config["project"]["data_root"]
     if dataset_name == "oxford_iiit_pet":
         source_info = load_dataset(dataset_name, root, clip.preprocess, "trainval")
@@ -50,11 +52,13 @@ def prepare_dataset(dataset_name: str, clip: FrozenCLIP, config: dict, seed: int
             source_info.class_names,
         )
     info = load_dataset(dataset_name, root, clip.preprocess)
-    source_indices, target_indices, _ = stratified_indices(
-        info.labels,
+    source_indices, target_indices, _, _ = get_or_create_stratified_split(
+        manifest_dir / f"{dataset_name}_split.json",
+        dataset=dataset_name,
+        labels=info.labels,
         calibration_fraction=config["datasets"]["calibration_fraction"],
         target_fraction=config["datasets"]["target_fraction"],
-        seed=seed,
+        split_seed=split_seed,
     )
     return (
         info.dataset,
@@ -89,6 +93,8 @@ def main() -> int:
     args = parse_args()
     config = load_config(args.config)
     root = Path(__file__).parents[1]
+    split_seed = int(config["datasets"]["split_seed"])
+    manifest_dir = root / "configs" / "splits"
     records: list[dict[str, object]] = []
     total = len(args.datasets) * len(args.seeds)
     completed = 0
@@ -105,7 +111,7 @@ def main() -> int:
                 cache_dir="D:/Aenv/pro 4/.cache/open_clip",
             )
             source_dataset, source_indices, target_dataset, target_indices, target_labels, class_names = (
-                prepare_dataset(dataset_name, clip, config, seed)
+                prepare_dataset(dataset_name, clip, config, split_seed, manifest_dir)
             )
             source_result = evaluate_zero_shot(
                 clip, source_dataset, source_indices, class_names, compute_agreement=True
@@ -154,6 +160,8 @@ def main() -> int:
                     order=order,
                     seed=seed,
                     dirichlet_alpha=config["stream"]["dirichlet_alpha"],
+                    dirichlet_num_slots=config["stream"]["dirichlet_num_slots"],
+                    ood_interleave=config["stream"]["ood_interleave"],
                 )
                 features = target_result["features"][stream_indices]
                 probabilities = target_result["probabilities"][stream_indices]

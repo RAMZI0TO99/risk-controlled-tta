@@ -159,3 +159,10 @@ known/OOD action telemetry and provenance, and replace the seed-only bootstrap
 before running any held-out data. A held-out lock should be created only after
 the development audit passes with no high-severity finding.
 
+Repair slice 1 is now complete for fixed splits, prompt normalization, and
+stream generation. The persisted EuroSAT split is under
+`configs/splits/eurosat_split.json`. The new stream tests pass, and the old
+stress receipts remain exploratory because they were produced before this
+repair. Adaptation and source-only calibration are the next implementation
+slice.
+

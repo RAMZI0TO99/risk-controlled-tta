@@ -10,6 +10,15 @@ import open_clip
 import torch
 import torch.nn.functional as F
 
+DEFAULT_PROMPT_TEMPLATE = "a photo of a {}."
+
+
+def build_prompts(class_names: Iterable[str], template: str = DEFAULT_PROMPT_TEMPLATE) -> list[str]:
+    """Build normalized prompts from canonical class names."""
+
+    normalized = [" ".join(name.replace("_", " ").split()) for name in class_names]
+    return [template.format(name) for name in normalized]
+
 
 @dataclass
 class FrozenCLIP:
@@ -58,8 +67,10 @@ class FrozenCLIP:
         return F.normalize(features.float(), dim=-1)
 
     @torch.inference_mode()
-    def encode_text(self, class_names: Iterable[str], template: str = "a photo of a {}") -> torch.Tensor:
-        prompts = [template.format(name.replace("_", " ")) for name in class_names]
+    def encode_text(
+        self, class_names: Iterable[str], template: str = DEFAULT_PROMPT_TEMPLATE
+    ) -> torch.Tensor:
+        prompts = build_prompts(class_names, template)
         tokens = self.tokenizer(prompts).to(self.device)
         features = self.model.encode_text(tokens)
         return F.normalize(features.float(), dim=-1)

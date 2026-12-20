@@ -1,9 +1,13 @@
 import numpy as np
 import torch
+from PIL import Image
 
 from rctta.adaptation import PrototypeState, ReliabilityGate
 from rctta.corruptions import apply_corruption
+from rctta.datasets import canonical_class_names
 from rctta.metrics import classification_metrics
+from rctta.model import build_prompts
+from rctta.splits import get_or_create_stratified_split
 from rctta.stream_eval import calibrate_gate
 from rctta.streams import make_stream_indices
 from rctta.tta_vlm_adapter import TDAAdapter
@@ -15,6 +19,53 @@ def test_stream_orders_are_deterministic_and_complete() -> None:
     second = make_stream_indices(labels, "class_blocks", seed=17)
     assert np.array_equal(first, second)
     assert sorted(first.tolist()) == list(range(len(labels)))
+
+
+def test_dirichlet_alpha_changes_temporal_stream() -> None:
+    labels = np.repeat(np.arange(4), 40)
+    low = make_stream_indices(labels, "dirichlet", seed=17, dirichlet_alpha=0.05, dirichlet_num_slots=8)
+    high = make_stream_indices(labels, "dirichlet", seed=17, dirichlet_alpha=10.0, dirichlet_num_slots=8)
+    assert np.array_equal(np.sort(low), np.arange(len(labels)))
+    assert np.array_equal(np.sort(high), np.arange(len(labels)))
+    assert not np.array_equal(low, high)
+
+
+def test_ood_items_are_interleaved_outside_class_ordering() -> None:
+    labels = np.array([0] * 20 + [1] * 20 + [-1] * 6)
+    indices = make_stream_indices(labels, "dirichlet", seed=23, dirichlet_num_slots=8)
+    ood_positions = np.flatnonzero(labels[indices] < 0)
+    assert len(ood_positions) == 6
+    assert not np.all(np.diff(ood_positions) == 1)
+
+
+def test_fixed_split_manifest_is_reused_across_stream_seeds(tmp_path) -> None:
+    labels = np.repeat(np.arange(3), 20)
+    path = tmp_path / "split.json"
+    first = get_or_create_stratified_split(
+        path,
+        dataset="toy",
+        labels=labels,
+        calibration_fraction=0.2,
+        target_fraction=0.4,
+        split_seed=17,
+    )
+    second = get_or_create_stratified_split(
+        path,
+        dataset="toy",
+        labels=labels,
+        calibration_fraction=0.2,
+        target_fraction=0.4,
+        split_seed=31,
+    )
+    assert all(np.array_equal(left, right) for left, right in zip(first[:3], second[:3], strict=True))
+    assert first[3] == second[3]
+    assert len(np.intersect1d(first[0], first[1])) == 0
+
+
+def test_eurosat_prompt_names_are_canonical() -> None:
+    names = canonical_class_names("eurosat", ["AnnualCrop", "SeaLake"] + ["Forest"] * 8)
+    assert names[:2] == ["Annual Crop Land", "Forest"]
+    assert build_prompts(names[:2]) == ["a photo of a Annual Crop Land.", "a photo of a Forest."]
 
 
 def test_gate_requires_all_checks() -> None:
@@ -56,12 +107,17 @@ def test_gate_calibration_produces_finite_thresholds() -> None:
 
 
 def test_noise_corruption_is_deterministic() -> None:
-    from PIL import Image
-
     image = Image.new("RGB", (8, 8), color=(128, 128, 128))
     first = apply_corruption(image, "noise", 3, seed=17)
     second = apply_corruption(image, "noise", 3, seed=17)
     assert first.tobytes() == second.tobytes()
+
+
+def test_noise_corruption_seeds_are_distinct() -> None:
+    image = Image.new("RGB", (8, 8), color=(128, 128, 128))
+    first = apply_corruption(image, "noise", 3, seed=17)
+    second = apply_corruption(image, "noise", 3, seed=23)
+    assert first.tobytes() != second.tobytes()
 
 
 def test_tda_adapter_populates_positive_cache() -> None:

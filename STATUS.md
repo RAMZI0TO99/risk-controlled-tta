@@ -210,6 +210,22 @@ streams, redesign modality-consistent adaptation and source-only calibration,
 add provenance and action telemetry, then replace the statistical summary and
 expand tests. Held-out data must wait for those gates.
 
+## Repair slice 1
+
+The first repair slice is implemented but the matrices have not been rerun.
+EuroSAT now uses the persisted fixed split in `configs/splits/eurosat_split.json`
+with stream seeds separated from the split seed. EuroSAT prompt names are
+canonical natural-language names and the default prompt has a trailing period.
+Dirichlet streams now allocate known classes across temporal slots and insert
+OOD indices through an explicit uniform schedule. OOD items are no longer
+treated as a class. Corruption seeds now include a deterministic corruption
+identity to avoid cross-seed collisions.
+
+The regression suite now has 13 passing tests covering split reuse, prompt
+normalization, Dirichlet alpha sensitivity, OOD interleaving, and corruption
+seed separation. The next slice must repair adaptation and source-only OOD
+calibration before any result is considered current.
+
 ## Known limitations
 
 - The target stream now covers clean, corruption, and OOD-contamination cases
