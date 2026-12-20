@@ -55,7 +55,7 @@ def test_fixed_split_manifest_is_reused_across_stream_seeds(tmp_path) -> None:
         labels=labels,
         calibration_fraction=0.2,
         target_fraction=0.4,
-        split_seed=31,
+        split_seed=17,
     )
     assert all(np.array_equal(left, right) for left, right in zip(first[:3], second[:3], strict=True))
     assert first[3] == second[3]

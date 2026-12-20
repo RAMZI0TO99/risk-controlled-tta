@@ -93,6 +93,9 @@ def load_split_manifest(
     *,
     dataset: str,
     labels: list[int] | np.ndarray,
+    split_seed: int | None = None,
+    calibration_fraction: float | None = None,
+    target_fraction: float | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, str]:
     """Load and validate a persisted split manifest."""
 
@@ -104,6 +107,16 @@ def load_split_manifest(
         raise ValueError(f"Split manifest hash mismatch: {source}")
     if payload.get("dataset") != dataset:
         raise ValueError(f"Split manifest dataset mismatch: {source}")
+    if split_seed is not None and payload.get("split_seed") != int(split_seed):
+        raise ValueError(f"Split manifest seed mismatch: {source}")
+    if calibration_fraction is not None and not np.isclose(
+        float(payload.get("calibration_fraction")), float(calibration_fraction)
+    ):
+        raise ValueError(f"Split manifest calibration fraction mismatch: {source}")
+    if target_fraction is not None and not np.isclose(
+        float(payload.get("target_fraction")), float(target_fraction)
+    ):
+        raise ValueError(f"Split manifest target fraction mismatch: {source}")
     if payload.get("label_count") != len(labels_array):
         raise ValueError(f"Split manifest label count mismatch: {source}")
     if payload.get("labels_sha256") != _array_digest(labels_array):
@@ -132,7 +145,14 @@ def get_or_create_stratified_split(
 
     destination = Path(path)
     if destination.exists():
-        return load_split_manifest(destination, dataset=dataset, labels=labels)
+        return load_split_manifest(
+            destination,
+            dataset=dataset,
+            labels=labels,
+            split_seed=split_seed,
+            calibration_fraction=calibration_fraction,
+            target_fraction=target_fraction,
+        )
     calibration, target, unused = stratified_indices(
         labels,
         calibration_fraction=calibration_fraction,
