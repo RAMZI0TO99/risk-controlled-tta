@@ -11,6 +11,34 @@ import torch.nn.functional as F
 from .adaptation import PrototypeState, ReliabilityGate
 from .metrics import classification_metrics
 
+GATED_ACTION_METRICS = (
+    "total_samples",
+    "known_samples",
+    "ood_samples",
+    "accepted_known_count",
+    "accepted_ood_count",
+    "updated_known_count",
+    "updated_ood_count",
+    "rejected_known_count",
+    "rejected_ood_count",
+    "known_adaptation_rate",
+    "ood_adaptation_rate",
+    "known_update_rate",
+    "ood_update_rate",
+    "known_prediction_change_rate",
+    "ood_prediction_change_rate",
+    "known_inference_adapted_count",
+    "ood_inference_adapted_count",
+    "rejected_shift_known_count",
+    "rejected_shift_ood_count",
+    "rejected_confidence_known_count",
+    "rejected_confidence_ood_count",
+    "rejected_agreement_known_count",
+    "rejected_agreement_ood_count",
+    "rejected_ood_known_count",
+    "rejected_ood_ood_count",
+)
+
 
 @dataclass(frozen=True)
 class CalibratedGate:
@@ -96,6 +124,54 @@ def calibrate_gate(
     )
 
 
+def _gated_action_metrics(
+    decisions: list[dict[str, float | bool | str | int]], metric_mask: np.ndarray
+) -> dict[str, float | int]:
+    known = np.asarray(metric_mask, dtype=bool)
+    ood = ~known
+    adapted = np.asarray([bool(item["adapt"]) for item in decisions], dtype=bool)
+    updated = np.asarray([bool(item["updated"]) for item in decisions], dtype=bool)
+    changed = np.asarray([bool(item["prediction_change"]) for item in decisions], dtype=bool)
+    inference_adapted = np.asarray(
+        [bool(item["inference_adapted"]) for item in decisions], dtype=bool
+    )
+
+    def rate(values: np.ndarray, mask: np.ndarray) -> float:
+        return float(values[mask].mean()) if mask.any() else 0.0
+
+    metrics: dict[str, float | int] = {
+        "total_samples": len(decisions),
+        "known_samples": int(known.sum()),
+        "ood_samples": int(ood.sum()),
+        "accepted_known_count": int((adapted & known).sum()),
+        "accepted_ood_count": int((adapted & ood).sum()),
+        "updated_known_count": int((updated & known).sum()),
+        "updated_ood_count": int((updated & ood).sum()),
+        "rejected_known_count": int((~adapted & known).sum()),
+        "rejected_ood_count": int((~adapted & ood).sum()),
+        "known_adaptation_rate": rate(adapted, known),
+        "ood_adaptation_rate": rate(adapted, ood),
+        "known_update_rate": rate(updated, known),
+        "ood_update_rate": rate(updated, ood),
+        "known_prediction_change_rate": rate(changed, known),
+        "ood_prediction_change_rate": rate(changed, ood),
+        "known_inference_adapted_count": int((inference_adapted & known).sum()),
+        "ood_inference_adapted_count": int((inference_adapted & ood).sum()),
+    }
+    for reason in ("shift", "confidence", "agreement", "ood"):
+        failed = np.asarray(
+            [
+                str(item["reason"]).startswith("failed:")
+                and reason in str(item["reason"]).split(":", 1)[1].split(",")
+                for item in decisions
+            ],
+            dtype=bool,
+        )
+        metrics[f"rejected_{reason}_known_count"] = int((failed & known).sum())
+        metrics[f"rejected_{reason}_ood_count"] = int((failed & ood).sum())
+    return metrics
+
+
 def evaluate_gated_stream(
     *,
     features: np.ndarray,
@@ -128,7 +204,7 @@ def evaluate_gated_stream(
         calibrated.ood_threshold,
     )
     probabilities: list[np.ndarray] = []
-    decisions: list[dict[str, float | bool | str]] = []
+    decisions: list[dict[str, float | bool | str | int]] = []
     base_predictions = base_probabilities.argmax(axis=1)
     agreements = np.ones(len(features), dtype=np.float32) if agreements is None else agreements
     ood_scores = 1.0 - base_probabilities.max(axis=1) if ood_scores is None else ood_scores
@@ -179,7 +255,13 @@ def evaluate_gated_stream(
         )
 
     probabilities_array = np.asarray(probabilities, dtype=np.float32)
-    metric_mask = np.ones(len(targets), dtype=bool) if metric_mask is None else metric_mask
+    metric_mask = (
+        np.ones(len(targets), dtype=bool)
+        if metric_mask is None
+        else np.asarray(metric_mask, dtype=bool)
+    )
+    if len(metric_mask) != len(targets):
+        raise ValueError("metric_mask must have one entry per stream item")
     metrics = classification_metrics(probabilities_array[metric_mask], targets[metric_mask])
     metrics.update(
         {
@@ -189,5 +271,6 @@ def evaluate_gated_stream(
             "final_prototype_drift": state.drift(),
         }
     )
+    metrics.update(_gated_action_metrics(decisions, metric_mask))
     return {"metrics": metrics, "probabilities": probabilities_array, "decisions": decisions}
 

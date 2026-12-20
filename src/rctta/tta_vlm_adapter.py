@@ -19,6 +19,31 @@ TDA_PARAMS = {
     "oxford_iiit_pet": (2.0, 7.0),
     "eurosat": (4.0, 8.0),
 }
+TDA_TELEMETRY_FIELDS = (
+    "total_samples",
+    "known_samples",
+    "ood_samples",
+    "positive_inserted_count",
+    "positive_inserted_known_count",
+    "positive_inserted_ood_count",
+    "negative_inserted_count",
+    "negative_inserted_known_count",
+    "negative_inserted_ood_count",
+    "positive_evicted_count",
+    "positive_evicted_known_count",
+    "positive_evicted_ood_count",
+    "negative_evicted_count",
+    "negative_evicted_known_count",
+    "negative_evicted_ood_count",
+    "positive_cache_known_size",
+    "positive_cache_ood_size",
+    "positive_cache_untracked_size",
+    "negative_cache_known_size",
+    "negative_cache_ood_size",
+    "negative_cache_untracked_size",
+    "prediction_change_rate_known",
+    "prediction_change_rate_ood",
+)
 
 
 @dataclass

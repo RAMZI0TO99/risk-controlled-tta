@@ -11,6 +11,9 @@ import numpy as np
 import pandas as pd
 import yaml
 
+from rctta.stream_eval import GATED_ACTION_METRICS
+from rctta.tta_vlm_adapter import TDA_TELEMETRY_FIELDS
+
 LOCKED_SEEDS = (17, 23, 29, 31, 37)
 LOCKED_METHODS = {"tda", "gated"}
 METHOD_METRICS = (
@@ -26,32 +29,8 @@ METHOD_METRICS = (
     "positive_cache_size",
     "negative_cache_size",
 )
-TDA_TELEMETRY_FIELDS = (
-    "total_samples",
-    "known_samples",
-    "ood_samples",
-    "positive_inserted_count",
-    "positive_inserted_known_count",
-    "positive_inserted_ood_count",
-    "negative_inserted_count",
-    "negative_inserted_known_count",
-    "negative_inserted_ood_count",
-    "positive_evicted_count",
-    "positive_evicted_known_count",
-    "positive_evicted_ood_count",
-    "negative_evicted_count",
-    "negative_evicted_known_count",
-    "negative_evicted_ood_count",
-    "positive_cache_known_size",
-    "positive_cache_ood_size",
-    "positive_cache_untracked_size",
-    "negative_cache_known_size",
-    "negative_cache_ood_size",
-    "negative_cache_untracked_size",
-    "prediction_change_rate_known",
-    "prediction_change_rate_ood",
-)
-SUMMARY_COLUMNS = METHOD_METRICS + ("ood_auroc", "ood_fpr95")
+ACTION_TELEMETRY_FIELDS = tuple(dict.fromkeys(GATED_ACTION_METRICS + TDA_TELEMETRY_FIELDS))
+SUMMARY_COLUMNS = tuple(dict.fromkeys(METHOD_METRICS + ACTION_TELEMETRY_FIELDS + ("ood_auroc", "ood_fpr95")))
 
 
 def parse_args() -> argparse.Namespace:
@@ -190,7 +169,7 @@ def main() -> int:
                 schema_errors.append(f"{path}: missing metrics.{field}")
         method = record.get("method")
         required_method_fields = (
-            ("adaptation_rate", "update_rate", "final_prototype_drift")
+            ("adaptation_rate", "update_rate", "final_prototype_drift") + GATED_ACTION_METRICS
             if method == "gated"
             else ("positive_cache_size", "negative_cache_size", "prediction_change_rate")
             + TDA_TELEMETRY_FIELDS
@@ -216,12 +195,16 @@ def main() -> int:
             value = finite_or_none(metrics.get(field))
             if value is not None and value < 0.0:
                 range_errors.append(f"{path}: metrics.{field}={value} is negative")
-        for field in TDA_TELEMETRY_FIELDS:
+        for field in ACTION_TELEMETRY_FIELDS:
             if field not in metrics or metrics.get(field) is None:
                 continue
             value = finite_or_none(metrics.get(field))
-            if value is None or value < 0.0:
+            if value is None:
                 range_errors.append(f"{path}: metrics.{field}={metrics.get(field)} is invalid")
+            elif field.endswith("_rate") and not 0.0 <= value <= 1.0:
+                range_errors.append(f"{path}: metrics.{field}={value} outside [0, 1]")
+            elif value < 0.0:
+                range_errors.append(f"{path}: metrics.{field}={value} is negative")
         for field in ("ood_auroc", "ood_fpr95"):
             if field in record and record[field] is not None:
                 value = finite_or_none(record[field])
@@ -232,35 +215,56 @@ def main() -> int:
     errors.extend(schema_errors + range_errors)
 
     telemetry_errors: list[str] = []
+    action_errors: list[str] = []
     for record in records:
-        if record.get("method") != "tda":
+        method = record.get("method")
+        if method not in {"tda", "gated"}:
             continue
         metrics = record.get("metrics", {})
-        if not all(field in metrics for field in TDA_TELEMETRY_FIELDS):
+        required_fields = TDA_TELEMETRY_FIELDS if method == "tda" else GATED_ACTION_METRICS
+        if any(field not in metrics or metrics[field] is None for field in required_fields):
             continue
         path = record.get("_path", "unknown")
         total = int(metrics["total_samples"])
         known = int(metrics["known_samples"])
         ood = int(metrics["ood_samples"])
         if known + ood != total:
-            telemetry_errors.append(f"{path}: known_samples + ood_samples != total_samples")
-        for prefix in ("positive", "negative"):
-            inserted = int(metrics[f"{prefix}_inserted_count"])
-            inserted_known = int(metrics[f"{prefix}_inserted_known_count"])
-            inserted_ood = int(metrics[f"{prefix}_inserted_ood_count"])
-            if inserted_known + inserted_ood != inserted:
-                telemetry_errors.append(f"{path}: {prefix} insertion provenance does not sum")
-            evicted = int(metrics[f"{prefix}_evicted_count"])
-            evicted_known = int(metrics[f"{prefix}_evicted_known_count"])
-            evicted_ood = int(metrics[f"{prefix}_evicted_ood_count"])
-            if evicted_known + evicted_ood != evicted:
-                telemetry_errors.append(f"{path}: {prefix} eviction provenance does not sum")
-            cache = float(metrics[f"{prefix}_cache_size"])
-            cache_known = int(metrics[f"{prefix}_cache_known_size"])
-            cache_ood = int(metrics[f"{prefix}_cache_ood_size"])
-            cache_untracked = int(metrics[f"{prefix}_cache_untracked_size"])
-            if cache_known + cache_ood + cache_untracked != int(cache):
-                telemetry_errors.append(f"{path}: {prefix} cache provenance does not sum")
+            action_errors.append(f"{path}: known_samples + ood_samples != total_samples")
+        if method == "gated":
+            if int(metrics["accepted_known_count"]) + int(metrics["rejected_known_count"]) != known:
+                action_errors.append(f"{path}: gated known action counts do not sum")
+            if int(metrics["accepted_ood_count"]) + int(metrics["rejected_ood_count"]) != ood:
+                action_errors.append(f"{path}: gated OOD action counts do not sum")
+            if int(metrics["updated_known_count"]) > int(metrics["accepted_known_count"]):
+                action_errors.append(f"{path}: gated known updates exceed accepted actions")
+            if int(metrics["updated_ood_count"]) > int(metrics["accepted_ood_count"]):
+                action_errors.append(f"{path}: gated OOD updates exceed accepted actions")
+        else:
+            for prefix in ("positive", "negative"):
+                inserted = int(metrics[f"{prefix}_inserted_count"])
+                inserted_known = int(metrics[f"{prefix}_inserted_known_count"])
+                inserted_ood = int(metrics[f"{prefix}_inserted_ood_count"])
+                if inserted_known + inserted_ood != inserted:
+                    telemetry_errors.append(f"{path}: {prefix} insertion provenance does not sum")
+                evicted = int(metrics[f"{prefix}_evicted_count"])
+                evicted_known = int(metrics[f"{prefix}_evicted_known_count"])
+                evicted_ood = int(metrics[f"{prefix}_evicted_ood_count"])
+                if evicted_known + evicted_ood != evicted:
+                    telemetry_errors.append(f"{path}: {prefix} eviction provenance does not sum")
+                cache = float(metrics[f"{prefix}_cache_size"])
+                cache_known = int(metrics[f"{prefix}_cache_known_size"])
+                cache_ood = int(metrics[f"{prefix}_cache_ood_size"])
+                cache_untracked = int(metrics[f"{prefix}_cache_untracked_size"])
+                if cache_known + cache_ood + cache_untracked != int(cache):
+                    telemetry_errors.append(f"{path}: {prefix} cache provenance does not sum")
+    add_check(
+        checks,
+        "method_specific_ood_telemetry",
+        not action_errors,
+        "Gated and TDA receipts report internally consistent known/OOD action counts",
+        len(action_errors),
+    )
+    errors.extend(action_errors)
     add_check(
         checks,
         "tda_known_ood_telemetry",
@@ -403,22 +407,23 @@ def main() -> int:
                 "recommendation": "Regenerate the stress matrix with the repaired TDA adapter before the held-out run.",
             }
         )
-    findings.append(
-        {
-            "severity": "medium",
-            "finding": "Gated adaptation rate is aggregated over the complete stream.",
-            "impact": "A single adaptation rate does not show whether OOD samples were rejected or known samples were admitted.",
-            "recommendation": "Report accepted_known, accepted_ood, updated_known, updated_ood, and rejection reasons separately.",
-        }
-    )
-    findings.append(
-        {
-            "severity": "medium",
-            "finding": "OOD AUROC and FPR95 are method-independent embedding detector metrics.",
-            "impact": "They measure detector quality and do not compare TDA against gated OOD handling.",
-            "recommendation": "Add method-specific OOD action metrics and keep detector quality as a separate metric family.",
-        }
-    )
+    missing_action_telemetry = [
+        record.get("_path", "unknown")
+        for record in records
+        if any(
+            field not in record.get("metrics", {})
+            for field in (GATED_ACTION_METRICS if record.get("method") == "gated" else TDA_TELEMETRY_FIELDS)
+        )
+    ]
+    if missing_action_telemetry:
+        findings.append(
+            {
+                "severity": "medium",
+                "finding": "Method-specific known/OOD action telemetry is incomplete.",
+                "impact": "The receipts cannot separate OOD handling from shared detector quality metrics.",
+                "recommendation": "Regenerate receipts with gated and TDA known/OOD action fields before held-out evaluation.",
+            }
+        )
 
     blocking_findings = [
         finding for finding in findings if finding["severity"] in {"critical", "high"}

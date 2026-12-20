@@ -9,7 +9,7 @@ from rctta.datasets import canonical_class_names
 from rctta.metrics import classification_metrics
 from rctta.model import build_prompts
 from rctta.splits import get_or_create_stratified_split
-from rctta.stream_eval import calibrate_gate
+from rctta.stream_eval import CalibratedGate, calibrate_gate, evaluate_gated_stream
 from rctta.streams import make_stream_indices
 from rctta.tta_vlm_adapter import TDAAdapter, evaluate_tda_stream
 
@@ -139,6 +139,46 @@ def test_gate_calibration_rejects_evaluation_ood_scores() -> None:
             known_ood_scores=np.array([0.1, 0.2, 0.3]),
             unknown_ood_scores=np.array([0.8, 0.9]),
         )
+
+
+def test_gated_stream_reports_known_ood_action_telemetry() -> None:
+    features = np.eye(2, dtype=np.float32).tolist() + (-np.eye(2, dtype=np.float32)).tolist()
+    features = np.asarray(features, dtype=np.float32)
+    base_probabilities = np.asarray(
+        [[0.9, 0.1], [0.1, 0.9], [0.9, 0.1], [0.1, 0.9]], dtype=np.float32
+    )
+    targets = np.array([0, 1, -1, -1], dtype=np.int64)
+    calibrated = CalibratedGate(
+        source_mean=np.zeros(2, dtype=np.float32),
+        shift_threshold=2.0,
+        class_means=np.eye(2, dtype=np.float32),
+        class_shift_thresholds=np.full(2, 2.0, dtype=np.float32),
+        confidence_threshold=0.0,
+        agreement_threshold=0.0,
+        ood_threshold=0.5,
+    )
+    result = evaluate_gated_stream(
+        features=features,
+        base_probabilities=base_probabilities,
+        targets=targets,
+        text_features=np.eye(2, dtype=np.float32),
+        logit_scale=5.0,
+        calibrated=calibrated,
+        ema_rate=0.1,
+        anchor_cosine_floor=0.0,
+        max_updates_per_class=4,
+        agreements=np.ones(4, dtype=np.float32),
+        ood_scores=np.array([0.0, 0.0, 1.0, 1.0], dtype=np.float32),
+        metric_mask=np.array([True, True, False, False]),
+    )
+    metrics = result["metrics"]
+    assert metrics["total_samples"] == 4
+    assert metrics["known_samples"] == 2
+    assert metrics["ood_samples"] == 2
+    assert metrics["accepted_ood_count"] == 0
+    assert metrics["updated_ood_count"] == 0
+    assert metrics["rejected_ood_count"] == 2
+    assert metrics["accepted_known_count"] + metrics["rejected_known_count"] == 2
 
 
 def test_noise_corruption_is_deterministic() -> None:

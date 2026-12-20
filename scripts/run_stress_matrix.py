@@ -17,14 +17,20 @@ from rctta.evaluate import encode_probabilities, evaluate_zero_shot
 from rctta.metrics import classification_metrics
 from rctta.model import FrozenCLIP
 from rctta.splits import get_or_create_stratified_split
-from rctta.stream_eval import calibrate_gate, embedding_ood_scores, evaluate_gated_stream
+from rctta.stream_eval import (
+    GATED_ACTION_METRICS,
+    calibrate_gate,
+    embedding_ood_scores,
+    evaluate_gated_stream,
+)
 from rctta.streams import make_stream_indices
-from rctta.tta_vlm_adapter import evaluate_tda_stream
+from rctta.tta_vlm_adapter import TDA_TELEMETRY_FIELDS, evaluate_tda_stream
 
 DATASETS = ("oxford_iiit_pet", "eurosat")
 ORDERS = ("random", "dirichlet")
 SEEDS = (17, 23, 29, 31, 37)
 OOD_LEVELS = (0.05, 0.10, 0.20)
+SUMMARY_TELEMETRY_FIELDS = tuple(dict.fromkeys(GATED_ACTION_METRICS + TDA_TELEMETRY_FIELDS))
 
 
 def parse_args() -> argparse.Namespace:
@@ -235,26 +241,30 @@ def main() -> int:
                         root, dataset_name, scenario, order, seed, "gated", {**common, "method": "gated", "metrics": gated["metrics"]}
                     )
                     for method, metrics in (("tda", tda.metrics), ("gated", gated["metrics"])):
-                        records.append(
-                            {
-                                "dataset": dataset_name,
-                                "scenario": scenario,
-                                "stream_order": order,
-                                "seed": seed,
-                                "method": method,
-                                "accuracy": metrics.get("accuracy"),
-                                "macro_f1": metrics.get("macro_f1"),
-                                "ece": metrics.get("ece"),
-                                "brier": metrics.get("brier"),
-                                "ood_auroc": ood_result.get("ood_auroc"),
-                                "ood_fpr95": ood_result.get("ood_fpr95"),
-                                "adaptation_rate": metrics.get("adaptation_rate"),
-                                "update_rate": metrics.get("update_rate"),
-                                "prediction_change_rate": metrics.get("prediction_change_rate"),
-                                "positive_cache_size": metrics.get("positive_cache_size"),
-                                "negative_cache_size": metrics.get("negative_cache_size"),
-                            }
+                        record = {
+                            "dataset": dataset_name,
+                            "scenario": scenario,
+                            "stream_order": order,
+                            "seed": seed,
+                            "method": method,
+                            "accuracy": metrics.get("accuracy"),
+                            "macro_f1": metrics.get("macro_f1"),
+                            "ece": metrics.get("ece"),
+                            "brier": metrics.get("brier"),
+                            "ood_auroc": ood_result.get("ood_auroc"),
+                            "ood_fpr95": ood_result.get("ood_fpr95"),
+                            "adaptation_rate": metrics.get("adaptation_rate"),
+                            "update_rate": metrics.get("update_rate"),
+                            "prediction_change_rate": metrics.get("prediction_change_rate"),
+                            "positive_cache_size": metrics.get("positive_cache_size"),
+                            "negative_cache_size": metrics.get("negative_cache_size"),
+                            "samples": metrics.get("samples"),
+                            "final_prototype_drift": metrics.get("final_prototype_drift"),
+                        }
+                        record.update(
+                            {field: metrics.get(field) for field in SUMMARY_TELEMETRY_FIELDS}
                         )
+                        records.append(record)
                 print(f"  completed {dataset_name} {scenario}", flush=True)
     output = root / "results" / "stress_matrix" / ("_".join(str(seed) for seed in args.seeds))
     output.mkdir(parents=True, exist_ok=True)
