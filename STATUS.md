@@ -242,6 +242,16 @@ The matrices have not been rerun after this slice. Existing results remain
 exploratory until the new adaptation behavior receives a bounded development
 matrix and the remaining telemetry and statistical repairs are complete.
 
+The bounded development matrix is now complete under
+`results/dev_matrix/gated_repair_bounded/summary.csv`. It contains 32 rows for
+Pet and EuroSAT, seeds 17 and 23, random and Dirichlet orders, clean and blur
+streams, and 20% OOD contamination. All 16 OOD rows recorded zero accepted OOD
+items and zero OOD updates. Maximum prototype drift was 0.00104, and the
+largest single-class update count was 7. Pet blur produced a nonzero prediction
+change rate of 0.78% without class collapse. EuroSAT produced no prediction
+changes in this small sample, so the repaired method is currently safe but
+conservative there.
+
 ## Known limitations
 
 - The target stream now covers clean, corruption, and OOD-contamination cases

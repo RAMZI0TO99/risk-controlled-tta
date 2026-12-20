@@ -167,6 +167,7 @@ def evaluate_gated_stream(
                 "adapt": effective_adapt,
                 "inference_adapted": use_adapted_inference,
                 "prediction_change": adapted_prediction != base_prediction,
+                "predicted_class": base_prediction,
                 "reason": decision.reason,
                 "shift_score": decision.shift_score,
                 "confidence": decision.confidence,

@@ -173,3 +173,11 @@ from source known scores only. Fifteen development tests pass. The next check
 is a bounded development matrix to verify that adaptation changes predictions
 without collapse and rejects OOD updates before any held-out run.
 
+That bounded matrix completed with 32 rows. OOD admission and OOD updates were
+zero in every contaminated row, and prototype drift remained below 0.00104.
+Pet blur showed limited nonzero prediction changes without class concentration.
+EuroSAT remained prediction-stable in the bounded sample. This is sufficient
+for the safety check and exposes the next design question. The visual residual
+strength may need source-calibrated development tuning if useful adaptation on
+EuroSAT is required.
+
