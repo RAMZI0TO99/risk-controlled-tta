@@ -179,5 +179,9 @@ Pet blur showed limited nonzero prediction changes without class concentration.
 EuroSAT remained prediction-stable in the bounded sample. This is sufficient
 for the safety check and exposes the next design question. The visual residual
 strength may need source-calibrated development tuning if useful adaptation on
-EuroSAT is required.
+EuroSAT is required. A source-calibrated EuroSAT sweep selected visual residual
+scale 32 with a one-nat logit cap. It changes predictions across both seeds,
+keeps OOD updates at zero, and has a sub-one-point worst accuracy change in the
+bounded sample. This remains a development setting until the telemetry and
+statistical repairs are complete.
 

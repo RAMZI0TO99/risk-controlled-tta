@@ -242,6 +242,15 @@ The matrices have not been rerun after this slice. Existing results remain
 exploratory until the new adaptation behavior receives a bounded development
 matrix and the remaining telemetry and statistical repairs are complete.
 
+The EuroSAT source-calibrated residual sweep is in
+`results/dev_matrix/eurosat_residual_sweep/summary.csv`. The selected
+development setting is `visual_residual_scale: 32.0` with
+`max_logit_delta: 1.0`. It produced known prediction changes in 8 sweep rows
+across seeds 17 and 23, zero OOD updates in every contaminated row, a maximum
+accuracy change of -0.78 percentage points, maximum drift of 0.000132, and a
+maximum single-class update count of 6. Lower scale 16 changed only one row,
+so scale 32 is the smallest setting with repeatable changes across both seeds.
+
 The bounded development matrix is now complete under
 `results/dev_matrix/gated_repair_bounded/summary.csv`. It contains 32 rows for
 Pet and EuroSAT, seeds 17 and 23, random and Dirichlet orders, clean and blur
