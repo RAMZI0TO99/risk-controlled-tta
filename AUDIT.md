@@ -23,19 +23,16 @@ after processing for these evaluation fields.
 This closes the earlier missing-TDA-telemetry implementation gap. It does not
 make TDA OOD-safe. TDA inserted OOD items and retained OOD cache entries on all
 16 contaminated bounded rows, while the repaired gated method recorded zero
-OOD updates. The historical locked stress receipts in
-`results/stress_matrix/17_23_29_31_37` were not regenerated in this slice, so
-the original receipt audit verdict and the held-out stop condition remain in
-force.
+OOD updates in that bounded run.
 
 The locked stress matrix has now been regenerated with all five locked seeds.
 It contains 280 receipts and 108 paired-interval records. The receipt audit
-passes all eight checks with zero blocking findings. The new TDA telemetry
-check confirms that known/OOD insertion, eviction, and final cache provenance
-counts are internally consistent across all 140 TDA receipts. TDA retained OOD
-cache entries on all 60 contaminated receipts. Three medium findings remain
-for summary completeness, gated known/OOD action reporting, and
-method-specific OOD observability.
+passes all nine checks with zero blocking findings and zero remaining findings.
+The TDA telemetry check confirms that known/OOD insertion, eviction, and final
+cache provenance counts are internally consistent across all 140 TDA receipts.
+Gated receipts now include known/OOD admission, update, rejection, and
+prediction-change fields. TDA retained OOD cache entries on all 60 contaminated
+receipts.
 
 ## Review coverage
 
@@ -51,9 +48,9 @@ method-specific OOD observability.
 ## Local audit result
 
 The regenerated audit passes JSON parsing, locked receipt completeness, schema
-presence, metric ranges, TDA known/OOD telemetry consistency, summary parity,
-paired base metrics, and shared OOD metric invariance. It reports three medium
-findings and no blocking findings.
+presence, metric ranges, method-specific known/OOD action telemetry, TDA
+known/OOD telemetry consistency, summary parity, paired base metrics, and
+shared OOD metric invariance. It reports no findings and no blocking findings.
 
 The generated artifacts are
 
@@ -101,12 +98,12 @@ versions, decisions, latency, and memory.
 
 ### P1 fairness and observability defects
 
-EuroSAT class prompts use raw CamelCase names, the flat summary omits samples
-and prototype drift, and gated stress receipts still aggregate adaptation
-without known/OOD action counts. The TDA receipts now include update and cache
-provenance telemetry. Embedding OOD AUROC and FPR95 remain method-independent
-detector metrics. The upstream TTA-VLM snapshot also needs a separate license
-and provenance review before publication claims.
+The flat summary now includes samples and prototype drift. Gated stress
+receipts report known/OOD admission, update, rejection, and prediction-change
+telemetry. TDA receipts include update and cache provenance telemetry. Shared
+embedding OOD AUROC and FPR95 remain detector metrics, and method-specific
+action fields accompany them. The upstream TTA-VLM snapshot also needs a
+separate license and provenance review before publication claims.
 
 One review nuance is important. In-domain target labels are not passed directly
 to `calibrate_gate` inside a single run. The confirmed leakage comes from

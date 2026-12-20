@@ -302,13 +302,11 @@ Pet and EuroSAT, random and Dirichlet orders, four severity-3 corruptions, and
 receipts and 108 paired-interval records under
 `results/stress_matrix/17_23_29_31_37`.
 
-The receipt audit passed all eight checks. JSON parsing, locked completeness,
-schema, metric ranges, TDA known/OOD telemetry consistency, summary parity,
-paired base metrics, and shared OOD metric invariance all pass. The audit has
-zero blocking findings and three medium follow-ups. The remaining follow-ups
-are the flat summary's missing sample and prototype-drift fields, aggregate
-gated adaptation rates without known/OOD action counts in stress receipts, and
-method-independent embedding OOD metrics.
+The receipt audit passed all nine checks. JSON parsing, locked completeness,
+schema, metric ranges, method-specific known/OOD action telemetry, TDA
+provenance consistency, summary parity, paired base metrics, and shared OOD
+metric invariance all pass. The audit has zero blocking findings and zero
+remaining findings.
 
 Across the 140 TDA receipts, mean accuracy is 0.6335, mean ECE is 0.1347, and
 mean Brier score is 0.5159. Across the 140 gated receipts, the corresponding
@@ -319,8 +317,8 @@ cache entries on all 60 contaminated receipts. Their mean OOD insertions were
 
 The regenerated audit report is
 `results/stress_matrix/17_23_29_31_37/receipt_audit.md`. These are still
-development diagnostics. The held-out gate remains closed while the three
-medium observability and statistical follow-ups are unresolved.
+development diagnostics. The held-out gate remains closed for the remaining
+statistical and held-out protocol work.
 
 ## Known limitations
 

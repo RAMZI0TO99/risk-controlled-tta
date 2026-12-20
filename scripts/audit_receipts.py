@@ -295,7 +295,11 @@ def main() -> int:
             continue
         metrics = record.get("metrics", {})
         for field in parity_fields:
-            receipt_value = metrics.get(field) if field in METHOD_METRICS else record.get(field)
+            receipt_value = (
+                metrics.get(field)
+                if field in METHOD_METRICS or field in ACTION_TELEMETRY_FIELDS
+                else record.get(field)
+            )
             summary_value = getattr(row, field, np.nan)
             receipt_number = finite_or_none(receipt_value)
             summary_number = finite_or_none(summary_value)
