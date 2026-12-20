@@ -29,7 +29,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--datasets", nargs="+", choices=DATASETS, default=list(DATASETS))
     parser.add_argument("--orders", nargs="+", choices=ORDERS, default=list(ORDERS))
     parser.add_argument("--limit", type=int, default=128)
-    parser.add_argument("--ood-limit", type=int, default=64)
+    parser.add_argument("--ood-limit", type=int, default=32)
     return parser.parse_args()
 
 
