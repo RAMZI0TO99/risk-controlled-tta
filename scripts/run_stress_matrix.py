@@ -299,7 +299,7 @@ def main() -> int:
                         seed,
                         "tda",
                         {**common, "method": "tda", "metrics": tda.metrics},
-                        {**observations_base, "known_probabilities": tda["probabilities"][known_mask]},
+                        {**observations_base, "known_probabilities": tda.probabilities[known_mask]},
                     )
                     write_receipt(
                         root,
