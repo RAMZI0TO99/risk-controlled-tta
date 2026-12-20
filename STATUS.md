@@ -190,13 +190,14 @@ non-IID streams.
 
 ## Known limitations
 
-- The target stream now covers clean and blur-severity-3 images in deterministic
-  class blocks.
+- The target stream now covers clean, corruption, and OOD-contamination cases
+  with locked random and Dirichlet orders across five seeds.
 - Horizontal flip is the first augmentation-consistency view.
 - OOD development data come from the other pilot domain. CIFAR-10 and a held-
   out corruption suite remain future checks.
-- The official TTA-VLM baseline has been cloned for reference but has not been
-  reproduced in the new harness yet.
+- The local TTA-VLM TDA adapter has been implemented and evaluated in the new
+  harness. The upstream snapshot still needs a separate license and parity
+  review before external reproduction claims.
 - No target labels are consumed by the adaptation code. They are used only by
   the evaluation receipt.
 
