@@ -1,0 +1,121 @@
+version: 1
+status: final
+locked_on: '2026-12-23'
+selected_setting:
+  method: gated_anchor_prototype
+  visual_residual_scale: 4.0
+  max_logit_delta: 1.0
+  comparison_baseline_scale: 20.0
+  decision: scale4
+  selection_basis: scale4_vs_scale20_comparison
+  rationale: Scale 4 preserves the zero-OOD-update, zero-admission, zero-cache, and
+    prototype-drift invariants while reducing residual-induced calibration regressions.
+    The comparison shows improved EuroSAT corruption and low-light metrics with a
+    lower residual strength.
+  known_tradeoffs:
+  - EuroSAT clean and contaminated-OOD accuracy are slightly lower than scale 20 in
+    the development comparison.
+  - Gated known prediction-change rates are lower than scale 20.
+  - TDA primary metrics are unchanged between the settings.
+protocol:
+  development_lock_path: configs/evaluation_lock.yaml
+  development_lock_sha256: b22db49925ca5ef583a0f32fe228b763fea7a9d481da53f4360e9b212d874a8e
+  heldout_lock_path: configs/heldout_evaluation_lock.yaml
+  heldout_lock_sha256: d5718181a71f95a01401e688cf127a8058cfd6877f204fd5439b651df5bc5ed6
+  prediction_change_policy: change_or_safe_rejection
+  safe_rejection_requires_no_ood: true
+  target_label_policy: evaluation_only
+  threshold_policy: source_calibration_only
+  primary_metrics:
+  - accuracy
+  - ece
+  - brier
+  confidence_intervals:
+    level: 0.95
+    method: paired_hierarchical_bootstrap
+    block_unit: dataset_scenario_order_seed
+    within_block_unit: known_target_item
+    resamples: 20000
+    within_block_resamples: 64
+    seed: 20261219
+    estimand: fixed_trajectory_item_resampling
+    ood_within_block_unit: evaluation_item
+safety_invariants:
+  max_ood_updates: 0
+  max_ood_admissions: 0
+  max_ood_cache_occupancy: 0
+  max_prototype_drift: 0.02
+  observed_candidate_max_prototype_drift: 0.018849816173315048
+results:
+  candidate_development_run: results/stress_matrix/final_scale4_repaired_protocol_v1
+  baseline_development_run: results/stress_matrix/final_scale20_dev_v4
+  heldout_run: results/heldout_matrix/heldout_change_or_safe_reject_d5718181a71f
+  comparison_report: results/dev_matrix/scale4_vs_scale20_comparison.md
+  candidate_receipts: 320
+  candidate_paired_interval_records: 120
+  candidate_receipt_audit: pass
+  candidate_final_gate: pass
+  heldout_acceptance_audit: pass
+  scenario_manifest_mismatches: 0
+artifacts:
+- path: configs/pilot.yaml
+  sha256: 0638a0bfc69fccfc036f21bf8f52bafcb24572fcc9751a37129e03d377e1e84f
+- path: configs/evaluation_lock.yaml
+  sha256: 8bd6d792f964fe566fb67db26938419b020bd28ecffa828ce2354a0587cbbc66
+- path: configs/heldout_evaluation_lock.yaml
+  sha256: 7c8f9d9af7dee510ee00a1832f0d1ea178649daf528b78e03e530214d846c844
+- path: configs/splits/eurosat_split.json
+  sha256: 59bc6c3e0917cca262a7aab704a08b8a53fe3f8f92b6edc5677443a4c0661fb9
+- path: configs/splits/eurosat_heldout_split.json
+  sha256: 75a58685841e108652072e15940f222348cb2d29ca690ef7d1c7a7d951c6ec38
+- path: configs/splits/oxford_iiit_pet_split.json
+  sha256: 7d88ff25739f7eca01ca320123fa1420763e6b8e9c9ff171b136c3728bb61470
+- path: results/stress_matrix/final_scale4_repaired_protocol_v1/summary.csv
+  sha256: 3a832879e22df8a70fca691fa2bdc24d0d69e2e21e0d4cf6105a9cc7c1246828
+- path: results/stress_matrix/final_scale4_repaired_protocol_v1/paired_intervals.csv
+  sha256: 934becb9db22e6786f7f754669528a81bf2b592297a4086e8cc7c55e8e3ce4b9
+- path: results/stress_matrix/final_scale4_repaired_protocol_v1/paired_intervals.json
+  sha256: 202be4fade03f63d7b839d440bc53af2780b6fff607891f76a24add13dbf1a07
+- path: results/stress_matrix/final_scale4_repaired_protocol_v1/receipt_audit.json
+  sha256: 89cd3b8e0b42dd7612e087de5a54b8938c63a0addd0c581c80fae43fbc126f2f
+- path: results/stress_matrix/final_scale4_repaired_protocol_v1/receipt_audit.md
+  sha256: b4efc5e868f6847aa4b40010117dd514ac13f263f7affec1ecb0cc8fd265a308
+- path: results/dev_matrix/final_scale4_repaired_protocol_gate.json
+  sha256: 3325a19200c86222ec25dab46b94f9951cb48d6a2dc9c98cea2e1dd869a7a89a
+- path: results/dev_matrix/final_scale4_repaired_protocol_gate.md
+  sha256: 623439bddb6517319292d8f59e7263e8e5c235fa9731475f5f236d2164e99d46
+- path: results/heldout_matrix/heldout_change_or_safe_reject_d5718181a71f/summary.csv
+  sha256: 97f0219caeb5f4445f6ceec1101d4f42c0bbb103c7669959fb054dbd774c7135
+- path: results/heldout_matrix/heldout_change_or_safe_reject_d5718181a71f/summary.json
+  sha256: dd9bdd41cdf7dc14281e662f3c095647105a9b6caaa13100629df8f5ae8a58c9
+- path: results/dev_matrix/heldout_acceptance_change_or_safe_reject.json
+  sha256: 82194147d4bdffe9466b73c2f447dc93a1aef73b08e1188093a8df5a28ed27c0
+- path: results/dev_matrix/heldout_acceptance_change_or_safe_reject.md
+  sha256: bd34bfb20ad10bc22312dceb752e6b67d788e1eb93cd141b464e8c50f4b8b886
+- path: results/stress_matrix/final_scale20_dev_v4/summary.csv
+  sha256: cfd3a707d71915d6be6a0a1d4a1fb7134924cf98645e6f374080ebf7d43b6438
+- path: results/stress_matrix/final_scale20_dev_v4/paired_intervals.csv
+  sha256: a6717323ebfc901da6a08896315ebc47d4a81fd49fdd31b2bf1306c9da39b6d4
+- path: results/stress_matrix/final_scale20_dev_v4/paired_intervals.json
+  sha256: 5076268d3bd7952d80514efb3e2c24e26c551ea0c56c75b566eab058ff41cb81
+- path: results/stress_matrix/final_scale20_dev_v4/receipt_audit.json
+  sha256: a137203c8bf668a702113a29cf70203b3e3e21542234bab58a2b8dcf37dd1a15
+- path: results/stress_matrix/final_scale20_dev_v4/receipt_audit.md
+  sha256: b4efc5e868f6847aa4b40010117dd514ac13f263f7affec1ecb0cc8fd265a308
+- path: results/dev_matrix/final_scale20_dev_gate.json
+  sha256: cc81a95240c81ca7e638a25b536a10b34bfc1a013cb08ba4a3f8c5804a660866
+- path: results/dev_matrix/final_scale20_dev_gate.md
+  sha256: 623439bddb6517319292d8f59e7263e8e5c235fa9731475f5f236d2164e99d46
+- path: results/dev_matrix/scale4_vs_scale20_comparison.csv
+  sha256: 5876c6a0bba635b4d95c5738f783b712e9e7af371778a3b3c384286e2cbee802
+- path: results/dev_matrix/scale4_vs_scale20_comparison.json
+  sha256: 2f07af8757facb07fb8131f9d4b17e58b22cd48205a177d02a1532e6fd2ae8d2
+- path: results/dev_matrix/scale4_vs_scale20_comparison.md
+  sha256: 28ac74a82916800f0305fa839b73e6de4935d84513a1d5d97927820bbb64fac3
+provenance:
+  schema_version: 1
+  config_sha256: fe5bcea279bb4e19a6498c99f53bba002f47fd644b81f279a0aec128331fb3ec
+  code_sha256: 2c9afe4f6096652591480858a4e78e991a6845f117cc38dfe2f67539daf47bce
+  development_lock_sha256: b22db49925ca5ef583a0f32fe228b763fea7a9d481da53f4360e9b212d874a8e
+  heldout_lock_sha256: d5718181a71f95a01401e688cf127a8058cfd6877f204fd5439b651df5bc5ed6
+  lock_sha256: 3a5247486a0c1706596ae44b1fe8f776c196313eeca899963d2c124996ada1be

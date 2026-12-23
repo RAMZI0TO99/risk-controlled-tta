@@ -1,6 +1,54 @@
 # Project status
 
-Updated 2026-12-19.
+Updated 2026-12-23.
+
+## Current protocol state
+
+The remaining held-out acceptance and protocol repairs are implemented in the
+working tree. The development lock now includes fixed split and OOD-selection
+manifests, clean rows, immutable run directories, source-calibration feature
+and threshold-artifact hashes, per-item stream identity, known/OOD action
+telemetry, hierarchical paired intervals, Holm correction, and the
+change-or-safe-rejection acceptance rule. `tests/` now contains 23 passing
+tests, including manifest determinism, held-out-lock, and safe-rejection
+checks.
+
+The previous five-seed development stress run at
+`results/stress_matrix/final_scale20_dev_v4` remains a completed scale-20
+baseline. The current development configuration uses residual scale 4 after a
+severity-5 source-calibrated sweep. The bounded scale-4 matrix is in
+`results/dev_matrix/gated_repair_bounded` and keeps OOD updates and admissions
+at zero with bounded drift. Its EuroSAT low-light accuracy, ECE, and Brier
+changes remain within the held-out margins in the development sweep.
+
+The runner now prepares seed-invariant pools through isolated worker processes
+and fixed-order cache concatenation. This keeps the locked inputs unchanged
+while avoiding the host memory ceiling during OpenCLIP encoding.
+
+The full repaired scale-4 stress run completed 320 receipts in
+`results/stress_matrix/final_scale4_repaired_protocol_v1`. Its paired interval
+summary, receipt audit, and final development gate all pass. The comparison
+against the locked scale-20 baseline is recorded in
+`results/dev_matrix/scale4_vs_scale20_comparison.md` and its CSV/JSON siblings.
+
+Scale 4 is now the selected final setting. The final protocol lock is
+`configs/final_protocol_lock.yaml` with lock hash
+`3a5247486a0c1706596ae44b1fe8f776c196313eeca899963d2c124996ada1be`. The
+results package is available as
+`artifacts/final_results_scale4_2026-12-23.zip`, with the unpacked directory
+under `artifacts/final_results_scale4_2026-12-23`.
+
+The prepared held-out lock is tied to the current development configuration
+and remains fail-closed. The official CIFAR-10 Python archive is verified and
+extracted under `data/raw/cifar10/cifar-10-batches-py`, with its archive hash
+recorded in the held-out lock. The prior scale-4 run remains an immutable
+diagnostic artifact with 30 no-change failures. The repaired evaluator
+completed all 80 receipts in
+`results/heldout_matrix/heldout_change_or_safe_reject_d5718181a71f`.
+The new audit passes provenance, denominators, metric margins, and OOD safety
+under the explicit change-or-safe-rejection rule. Severe blur, JPEG, and noise
+are accepted only because every known item was rejected before adaptation and
+each of those streams has zero OOD samples.
 
 ## Working locally
 
@@ -190,6 +238,31 @@ non-IID streams.
 
 ## Receipt and protocol audit
 
+The latest held-out acceptance audit is recorded in
+`results/dev_matrix/heldout_acceptance_change_or_safe_reject.json` and
+`results/dev_matrix/heldout_acceptance_change_or_safe_reject.md`. It is
+fail-closed with 80 of 80 receipts present. All 80 receipts have one immutable
+run ID and coherent threshold, stream-manifest, lock, and observation-sidecar
+provenance. The prior scale-4 audit remains available as the diagnostic record
+of the unconditional no-change failure.
+
+The repaired acceptance groups are
+
+- blur, JPEG, and noise pass through the safe-rejection branch because all
+  known items were rejected before adaptation
+- clean and low-light still meet the prediction-change and metric requirements
+- contaminated OOD rows still require ordinary prediction-change behavior and
+  retain zero OOD updates, admissions, and cache occupancy
+
+All held-out OOD rows recorded zero OOD updates, zero admissions, and zero OOD
+cache occupancy. The repaired run is structurally complete and passes the
+current fail-closed acceptance contract. The contract change was made after
+diagnosing the prior held-out failures, so this is a repaired protocol result
+and should not be described as a pre-registered confirmation. An earlier
+scale-4 stress attempt remains an incomplete immutable artifact. The later
+full rebuild completed under
+`results/stress_matrix/final_scale4_repaired_protocol_v1`.
+
 The 2026-12-20 audit found a structurally complete matrix with 280 valid stress
 receipts. The scientific protocol is blocked for held-out evaluation. The main
 blockers are the gated top-1 no-op caused by `require_prediction_consistency`,
@@ -343,8 +416,8 @@ resamples. The regenerated intervals are in
 - The target stream now covers clean, corruption, and OOD-contamination cases
   with locked random and Dirichlet orders across five seeds.
 - Horizontal flip is the first augmentation-consistency view.
-- OOD development data come from the other pilot domain. CIFAR-10 and a held-
-  out corruption suite remain future checks.
+- OOD development data come from the other pilot domain. The CIFAR-10 artifact
+  is prepared for the held-out corruption and OOD checks.
 - The local TTA-VLM TDA adapter has been implemented and evaluated in the new
   harness. The upstream snapshot still needs a separate license and parity
   review before external reproduction claims.

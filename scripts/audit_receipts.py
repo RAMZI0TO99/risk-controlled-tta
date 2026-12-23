@@ -26,6 +26,8 @@ METHOD_METRICS = (
     "prediction_change_rate",
     "positive_cache_size",
     "negative_cache_size",
+    "elapsed_seconds",
+    "peak_gpu_memory_mb",
 )
 ACTION_TELEMETRY_FIELDS = tuple(dict.fromkeys(GATED_ACTION_METRICS + TDA_TELEMETRY_FIELDS))
 SUMMARY_COLUMNS = tuple(dict.fromkeys(METHOD_METRICS + ACTION_TELEMETRY_FIELDS + ("ood_auroc", "ood_fpr95")))
@@ -42,10 +44,11 @@ def parse_args() -> argparse.Namespace:
 
 
 def expected_scenarios(lock: dict) -> set[str]:
-    scenarios = {
+    scenarios = {"clean"}
+    scenarios.update(
         f"{corruption}_s{lock['stress_streams']['corruption_severity']}"
         for corruption in lock["stress_streams"]["corruptions"]
-    }
+    )
     scenarios.update(
         f"ood_{int(level * 100):02d}" for level in lock["stress_streams"]["ood_contamination_levels"]
     )
@@ -78,7 +81,10 @@ def comparable_equal(left: object, right: object, tolerance: float = 1e-10) -> b
 def finite_or_none(value: object) -> float | None:
     if value is None or (isinstance(value, float) and np.isnan(value)):
         return None
-    number = float(value)
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
     return number if np.isfinite(number) else None
 
 
@@ -127,7 +133,7 @@ def main() -> int:
     )
     if lock_provenance_error is not None:
         errors.append(f"Evaluation lock provenance: {lock_provenance_error}")
-    receipt_paths = sorted(args.receipts_root.glob("*/*/receipt.json"))
+    receipt_paths = sorted(args.receipts_root.rglob("receipt.json"))
     records: list[dict] = []
     parse_errors: list[str] = []
     for path in receipt_paths:
@@ -147,6 +153,7 @@ def main() -> int:
     errors.extend(parse_errors)
 
     provenance_errors: list[str] = []
+    run_ids: set[str] = set()
     lock_provenance = lock.get("provenance", {})
     receipt_revisions: set[str] = set()
     for record in records:
@@ -155,7 +162,12 @@ def main() -> int:
         if not isinstance(provenance, dict):
             provenance_errors.append(f"{path}: missing receipt provenance")
             continue
-        for field in ("lock_sha256", "config_sha256", "code_sha256", "split_manifests"):
+        run_id = record.get("run_id")
+        if not run_id or record.get("evaluation_phase") != "development":
+            provenance_errors.append(f"{path}: missing development run identity")
+        else:
+            run_ids.add(str(run_id))
+        for field in ("lock_sha256", "config_sha256", "code_sha256", "split_manifests", "artifacts"):
             if provenance.get(field) != lock_provenance.get(field):
                 provenance_errors.append(f"{path}: provenance.{field} differs from the lock")
         runtime = lock_provenance.get("runtime")
@@ -164,6 +176,25 @@ def main() -> int:
         revision = provenance.get("git_revision")
         if revision:
             receipt_revisions.add(str(revision))
+        source_calibration = record.get("source_calibration")
+        if (
+            not isinstance(source_calibration, dict)
+            or int(source_calibration.get("target_overlap_count", -1)) != 0
+            or not source_calibration.get("features_sha256")
+            or not source_calibration.get("feature_shape")
+        ):
+            provenance_errors.append(f"{path}: missing disjoint source calibration provenance")
+        threshold_artifact = record.get("threshold_artifact")
+        threshold_hash = record.get("threshold_artifact_sha256")
+        if not threshold_artifact or not threshold_hash:
+            provenance_errors.append(f"{path}: missing threshold artifact provenance")
+        else:
+            threshold_path = root / str(threshold_artifact)
+            try:
+                if file_sha256(threshold_path) != threshold_hash:
+                    provenance_errors.append(f"{path}: threshold artifact hash mismatch")
+            except OSError as error:
+                provenance_errors.append(f"{threshold_path}: {error}")
         observations_file = provenance.get("observations_file")
         observations_hash = provenance.get("observations_sha256")
         if not observations_file or not observations_hash:
@@ -177,6 +208,8 @@ def main() -> int:
                 provenance_errors.append(f"{observations_path}: {error}")
     if len(receipt_revisions) > 1:
         provenance_errors.append("Receipts were produced by more than one git revision")
+    if len(run_ids) != 1:
+        provenance_errors.append(f"Expected one immutable run_id, found {sorted(run_ids)}")
     add_check(
         checks,
         "receipt_provenance",
@@ -226,7 +259,7 @@ def main() -> int:
         for field in ("dataset", "scenario", "stream_order", "seed", "method", "base_known_metrics"):
             if field not in record:
                 schema_errors.append(f"{path}: missing {field}")
-        for field in ("accuracy", "macro_f1", "ece", "brier", "samples"):
+        for field in ("accuracy", "macro_f1", "ece", "brier", "samples", "elapsed_seconds", "peak_gpu_memory_mb"):
             if field not in metrics:
                 schema_errors.append(f"{path}: missing metrics.{field}")
         method = record.get("method")
@@ -251,6 +284,10 @@ def main() -> int:
             range_errors.append(f"{path}: metrics.brier={metrics.get('brier')} outside [0, 2]")
         if int(metrics.get("samples", 0)) <= 0:
             range_errors.append(f"{path}: metrics.samples must be positive")
+        for field in ("elapsed_seconds", "peak_gpu_memory_mb"):
+            value = finite_or_none(metrics.get(field))
+            if value is None or value < 0.0:
+                range_errors.append(f"{path}: metrics.{field} must be finite and non-negative")
         for field in ("final_prototype_drift", "positive_cache_size", "negative_cache_size"):
             if metrics.get(field) is None:
                 continue
@@ -348,6 +385,7 @@ def main() -> int:
         for row in summary.itertuples(index=False)
     }
     parity_fields = [field for field in SUMMARY_COLUMNS if field in summary.columns]
+    parity_fields.extend(field for field in ("known_count", "ood_count", "scenario_manifest_sha256") if field in summary.columns)
     omitted_summary_fields = [field for field in SUMMARY_COLUMNS if field not in summary.columns]
     summary_mismatches: list[str] = []
     for key, record in keyed.items():
@@ -363,6 +401,12 @@ def main() -> int:
                 else record.get(field)
             )
             summary_value = getattr(row, field, np.nan)
+            if field.endswith("_sha256"):
+                if str(receipt_value) != str(summary_value):
+                    summary_mismatches.append(
+                        f"{key} {field}: receipt={receipt_value!r} summary={summary_value!r}"
+                    )
+                continue
             receipt_number = finite_or_none(receipt_value)
             summary_number = finite_or_none(summary_value)
             if receipt_number is None and summary_number is None:
@@ -436,6 +480,41 @@ def main() -> int:
         len(ood_mismatches),
     )
     errors.extend(ood_mismatches)
+
+    identity_errors: list[str] = []
+    for record in records:
+        provenance = record.get("provenance", {})
+        observations_file = provenance.get("observations_file")
+        if not observations_file:
+            continue
+        path = Path(record["_path"]).parent / str(observations_file)
+        try:
+            with np.load(path) as arrays:
+                required = {"stream_indices", "stream_item_ids", "dataset_item_ids", "item_source", "ood_labels"}
+                missing = required.difference(arrays.files)
+                if missing:
+                    identity_errors.append(f"{path}: missing {sorted(missing)}")
+                    continue
+                stream_ids = arrays["stream_item_ids"]
+                if len(np.unique(stream_ids)) != len(stream_ids):
+                    identity_errors.append(f"{path}: duplicate stream item IDs")
+                if len(arrays["stream_indices"]) != len(stream_ids):
+                    identity_errors.append(f"{path}: stream identity lengths differ")
+                contract = record.get("stream_contract", {})
+                if int(contract.get("stream_item_count", -1)) != len(stream_ids):
+                    identity_errors.append(f"{path}: stream count does not match the contract")
+                if contract.get("scenario_manifest_sha256") is None:
+                    identity_errors.append(f"{path}: missing scenario manifest hash")
+        except (OSError, ValueError) as error:
+            identity_errors.append(f"{path}: {error}")
+    add_check(
+        checks,
+        "stream_identity_provenance",
+        not identity_errors,
+        "Observation sidecars contain unique stream and dataset item identities",
+        len(identity_errors),
+    )
+    errors.extend(identity_errors)
 
     risk_rows: list[dict[str, object]] = []
     for (dataset, scenario, order, method), group in summary.groupby(

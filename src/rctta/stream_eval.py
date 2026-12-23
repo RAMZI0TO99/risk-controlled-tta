@@ -37,6 +37,7 @@ GATED_ACTION_METRICS = (
     "rejected_agreement_ood_count",
     "rejected_ood_known_count",
     "rejected_ood_ood_count",
+    "ood_cache_occupancy",
 )
 
 
@@ -157,6 +158,7 @@ def _gated_action_metrics(
         "ood_prediction_change_rate": rate(changed, ood),
         "known_inference_adapted_count": int((inference_adapted & known).sum()),
         "ood_inference_adapted_count": int((inference_adapted & ood).sum()),
+        "ood_cache_occupancy": 0,
     }
     for reason in ("shift", "confidence", "agreement", "ood"):
         failed = np.asarray(

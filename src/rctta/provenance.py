@@ -123,6 +123,13 @@ def verify_lock_provenance(
         actual_hash = file_sha256(Path(root) / str(relative_path))
         if expected_hash != actual_hash:
             raise ValueError(f"split manifest hash does not match for {relative_path}")
+    artifacts = provenance.get("artifacts", {})
+    if not isinstance(artifacts, dict):
+        raise TypeError("evaluation lock provenance.artifacts is invalid")
+    for relative_path, expected_hash in artifacts.items():
+        actual_hash = file_sha256(Path(root) / str(relative_path))
+        if expected_hash != actual_hash:
+            raise ValueError(f"artifact hash does not match for {relative_path}")
 
 
 def receipt_provenance(
@@ -141,6 +148,7 @@ def receipt_provenance(
         "git_revision": git_revision(root),
         "runtime": runtime_provenance(),
         "split_manifests": split_manifests,
+        "artifacts": dict(provenance.get("artifacts", {})),
         "config_path": str(Path(config_path).as_posix()),
     }
 

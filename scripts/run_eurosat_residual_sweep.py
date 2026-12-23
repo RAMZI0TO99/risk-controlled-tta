@@ -13,6 +13,7 @@ from run_bounded_dev_matrix import encode_target, prepare_dataset, summarize_act
 from rctta.config import load_config
 from rctta.datasets import CorruptedDataset, load_dataset
 from rctta.evaluate import encode_probabilities
+from rctta.metrics import classification_metrics
 from rctta.model import FrozenCLIP
 from rctta.stream_eval import calibrate_gate, embedding_ood_scores, evaluate_gated_stream
 from rctta.streams import make_stream_indices
@@ -25,6 +26,18 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--orders", nargs="+", choices=("random", "dirichlet"), default=["random", "dirichlet"])
     parser.add_argument("--limit", type=int, default=128)
     parser.add_argument("--ood-limit", type=int, default=32)
+    parser.add_argument("--severity", type=int, default=3)
+    parser.add_argument(
+        "--corruptions",
+        nargs="+",
+        choices=("blur", "noise", "jpeg", "low_light"),
+        default=["blur"],
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=Path("results/dev_matrix/eurosat_residual_sweep"),
+    )
     parser.add_argument("--residual-scales", nargs="+", type=float, default=[1.0, 2.0, 4.0, 8.0])
     parser.add_argument("--max-logit-deltas", nargs="+", type=float, default=[1.0, 2.0, 4.0])
     return parser.parse_args()
@@ -34,7 +47,7 @@ def main() -> int:
     args = parse_args()
     config = load_config(args.config)
     root = Path(__file__).parents[1]
-    output = root / "results" / "dev_matrix" / "eurosat_residual_sweep"
+    output = args.output if args.output.is_absolute() else root / args.output
     output.mkdir(parents=True, exist_ok=True)
     manifest_dir = root / "configs" / "splits"
     records: list[dict[str, object]] = []
@@ -71,13 +84,15 @@ def main() -> int:
         target_clean = encode_target(
             clip, target_dataset, selected_target_indices, class_names, agreement=True
         )
-        raw_target = load_dataset(
-            "eurosat", config["project"]["data_root"], None, download=False
-        )
-        corrupted = CorruptedDataset(raw_target.dataset, clip.preprocess, "blur", 3, seed)
-        target_blur = encode_target(
-            clip, corrupted, selected_target_indices, class_names, agreement=True
-        )
+        raw_target = load_dataset("eurosat", config["project"]["data_root"], None, download=False)
+        target_corruptions = {}
+        for corruption in args.corruptions:
+            corrupted = CorruptedDataset(
+                raw_target.dataset, clip.preprocess, corruption, args.severity, seed
+            )
+            target_corruptions[f"{corruption}_s{args.severity}"] = encode_target(
+                clip, corrupted, selected_target_indices, class_names, agreement=True
+            )
         ood_info = load_dataset(
             "oxford_iiit_pet", config["project"]["data_root"], clip.preprocess, "test", download=False
         )
@@ -93,7 +108,7 @@ def main() -> int:
 
         for residual_scale in args.residual_scales:
             for max_logit_delta in args.max_logit_deltas:
-                for scenario, known in (("clean", target_clean), ("blur_s3", target_blur)):
+                for scenario, known in [("clean", target_clean), *target_corruptions.items()]:
                     for contamination, use_ood in (("clean", False), ("ood_20", True)):
                         probabilities = known["probabilities"]
                         features = known["features"]
@@ -137,6 +152,9 @@ def main() -> int:
                                 enable_updates=True,
                                 metric_mask=known_mask,
                             )
+                            frozen_metrics = classification_metrics(
+                                ordered_probabilities[known_mask], ordered_labels[known_mask]
+                            )
                             action = summarize_actions(
                                 gated["decisions"], known_mask, gated["metrics"], calibrated.ood_threshold
                             )
@@ -155,6 +173,8 @@ def main() -> int:
                                             == ordered_labels[known_mask]
                                         ).mean()
                                     ),
+                                    "frozen_ece": frozen_metrics["ece"],
+                                    "frozen_brier": frozen_metrics["brier"],
                                     "gated_accuracy": gated["metrics"]["accuracy"],
                                     "gated_ece": gated["metrics"]["ece"],
                                     "gated_brier": gated["metrics"]["brier"],

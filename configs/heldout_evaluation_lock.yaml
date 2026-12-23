@@ -1,0 +1,106 @@
+version: 1
+status: prepared
+evaluation_phase: held_out
+parent_lock: configs/evaluation_lock.yaml
+datasets:
+- eurosat
+methods:
+- gated
+stream_orders:
+- random
+- dirichlet
+seeds:
+- 41
+- 43
+- 47
+- 53
+- 59
+scenarios:
+- clean
+- blur_s5
+- noise_s5
+- jpeg_s5
+- low_light_s5
+- ood_05
+- ood_10
+- ood_20
+target_label_policy: evaluation_only
+threshold_policy: source_calibration_only
+heldout:
+  source_split_manifest: configs/splits/eurosat_heldout_split.json
+  source_split_role: unused_partition_from_development_manifest
+  ood_source: cifar10
+  ood_source_status: required_before_execution
+  ood_source_artifact: data/raw/cifar10/cifar-10-batches-py
+  corruption_severity: 5
+  corruptions:
+  - blur
+  - noise
+  - jpeg
+  - low_light
+  ood_contamination_levels:
+  - 0.05
+  - 0.1
+  - 0.2
+  scenarios:
+  - clean
+  - blur_s5
+  - noise_s5
+  - jpeg_s5
+  - low_light_s5
+  - ood_05
+  - ood_10
+  - ood_20
+acceptance:
+  method: gated
+  metrics:
+    accuracy:
+      direction: maximize
+      margin: 0.01
+    ece:
+      direction: minimize
+      margin: 0.02
+    brier:
+      direction: minimize
+      margin: 0.02
+  max_ood_updates: 0
+  max_ood_admissions: 0
+  max_ood_cache_occupancy: 0
+  max_prototype_drift: 0.02
+  min_known_prediction_change_rate: 0.0001
+  prediction_change_policy: change_or_safe_rejection
+  safe_rejection_requires_no_ood: true
+  multiplicity:
+    method: holm
+    alpha: 0.05
+multiplicity:
+  method: holm
+  alpha: 0.05
+  family: dataset_scenario_order
+provenance:
+  schema_version: 1
+  parent_lock_path: configs/evaluation_lock.yaml
+  parent_lock_sha256: b22db49925ca5ef583a0f32fe228b763fea7a9d481da53f4360e9b212d874a8e
+  config_path: configs/pilot.yaml
+  config_sha256: fe5bcea279bb4e19a6498c99f53bba002f47fd644b81f279a0aec128331fb3ec
+  code_files:
+  - src/rctta/protocol.py
+  - src/rctta/provenance.py
+  - src/rctta/stream_eval.py
+  - src/rctta/tta_vlm_adapter.py
+  - src/rctta/streams.py
+  - src/rctta/datasets.py
+  - src/rctta/splits.py
+  - src/rctta/corruptions.py
+  - src/rctta/evaluate.py
+  - src/rctta/model.py
+  - src/rctta/config.py
+  - src/rctta/metrics.py
+  - scripts/accept_heldout.py
+  - scripts/run_heldout.py
+  - scripts/encode_heldout_pool.py
+  code_sha256: 1338a1592ba56b450d4f5cec277cd02c4fb1812021cde40f882545904ebb8e00
+  artifacts:
+    configs/splits/eurosat_heldout_split.json: 75a58685841e108652072e15940f222348cb2d29ca690ef7d1c7a7d951c6ec38
+    data/raw/cifar10/cifar-10-python.tar.gz: 6d958be074577803d12ecdefd02955f39262c83c16fe9348329d7fe0b5c001ce
+  lock_sha256: d5718181a71f95a01401e688cf127a8058cfd6877f204fd5439b651df5bc5ed6

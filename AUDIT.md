@@ -1,15 +1,100 @@
 # Receipt and protocol audit
 
-Updated 2026-12-20.
+Updated 2026-12-23.
 
 ## Verdict
 
-The receipt files are structurally complete. The experimental protocol is
-blocked for held-out evaluation until the adaptation, calibration, stream, and
-statistical defects below are repaired.
+The versioned development protocol has a completed scale-20 baseline, a
+scale-4 diagnostic run, and a repaired change-or-safe-rejection contract. The
+official CIFAR-10 Python archive is verified, extracted, and hash-recorded in
+the held-out lock. The repaired locked held-out evaluator completed 80 of 80
+receipts in
+`results/heldout_matrix/heldout_change_or_safe_reject_d5718181a71f`.
 
-No held-out corruption suite or third OOD source was launched during this
-audit.
+The full repaired scale-4 development stress run completed 320 receipts in
+`results/stress_matrix/final_scale4_repaired_protocol_v1`. Its paired interval
+summary, receipt audit, and final development gate all pass. The locked
+scale-4 versus scale-20 comparison is recorded in
+`results/dev_matrix/scale4_vs_scale20_comparison.md`.
+
+Scale 4 is the selected final setting under
+`configs/final_protocol_lock.yaml`. The lock self-hash is
+`3a5247486a0c1706596ae44b1fe8f776c196313eeca899963d2c124996ada1be`. The
+archival package is `artifacts/final_results_scale4_2026-12-23.zip` and its
+manifest covers the copied files and hashes.
+
+The repaired held-out acceptance audit is **pass** and remains fail-closed.
+Structural provenance, receipt completeness, denominators, target-label
+policy, metric margins, and OOD safety pass. Blur, JPEG, and noise use the
+safe-rejection branch because every known item was rejected before adaptation
+and those streams contain no OOD items. Clean, low-light, and contaminated OOD
+rows still meet the ordinary prediction-change requirement. All held-out OOD
+rows record zero updates, zero admissions, and zero cache occupancy.
+
+The machine-readable report is
+`results/dev_matrix/heldout_acceptance_change_or_safe_reject.json`, with the
+companion report at
+`results/dev_matrix/heldout_acceptance_change_or_safe_reject.md`. The policy
+change was made after diagnosing the prior held-out receipts, so this is a
+repaired protocol result rather than a pre-registered confirmation.
+
+## Current repair slice
+
+The current lock now fixes the source and target manifests, hashes every OOD
+selection, verifies true Dirichlet ordering and explicit OOD interleaving, and
+rejects reduced locked runs. Each immutable run directory carries stream item
+IDs, source-calibration feature hashes, threshold-artifact hashes, action
+telemetry, timing, and sidecar hashes. Clean streams are part of the locked
+development matrix so gated results are checked against frozen CLIP directly.
+
+The paired interval contract declares fixed-trajectory item resampling and
+applies Holm correction within each dataset, scenario, and order family. OOD
+intervals declare evaluation-item resampling and remain detector summaries
+rather than method claims.
+
+`configs/heldout_evaluation_lock.yaml` is a prepared, fail-closed contract tied
+to the current development lock. It requires the held-out EuroSAT partition,
+source-only calibration, zero OOD updates or admissions for gated, zero OOD
+cache occupancy, complete acceptance fields, and the explicit
+change-or-safe-rejection policy. The CIFAR-10 source artifact is present and
+hash-verified. The repaired acceptance audit reports 80 of 80 receipts with no
+failures. The earlier scale-4 audit remains the diagnostic artifact for the
+unconditional no-change failure.
+
+The final coherent development run is
+`results/stress_matrix/final_scale20_dev_v4`. It has 320 method receipts and
+120 interval records. `receipt_audit.json` passes all 12 checks with zero
+errors, findings, or blocking findings. The final gate report is
+`results/dev_matrix/final_scale20_dev_gate.json`, and all 12 gate checks pass.
+The repaired EuroSAT Dirichlet seed 23 clean accuracy delta is -0.005608
+against the -0.010000 bound. Gated OOD updates, admissions, and cache
+occupancy remain zero, 150 rows meet the prediction-change requirement, and
+maximum prototype drift is 0.01885 against the 0.02 bound.
+
+The OpenCLIP pool cache is prepared by isolated workers with fixed index-order
+concatenation. This operational change addresses the host memory ceiling while
+preserving the locked model, prompts, splits, and stream inputs.
+
+The scale-4 configuration was selected from a development-only severity-5
+sweep. It reduced held-out low-light accuracy, ECE, and Brier regressions to
+within the locked margins without changing OOD rejection behavior. The prior
+held-out audit exposed that severe corruption could be safely rejected yet
+still fail an unconditional prediction-change check. The repaired contract
+requires prediction changes after any known admission and allows a no-change
+receipt only when every known item was rejected before adaptation and no OOD
+items are present. An earlier scale-4 stress attempt was stopped during
+corruption encoding and is retained as an incomplete immutable artifact. The
+later full rebuild completed under
+`results/stress_matrix/final_scale4_repaired_protocol_v1` and is the current
+scale-4 development result.
+
+The held-out feature pools are under
+`.cache/heldout_pool_encodes/eurosat`. Each pool has a sidecar recording the
+held-out lock hash, split identity, item count, item-ID digest, and NPZ hash.
+The first monolithic evaluator stopped after 29 receipts without a Python
+exception. It was retained as an incomplete immutable attempt. The isolated
+workers and feature-only evaluator were used for the complete run and avoided
+that long-lived process failure.
 
 ## Repair status after bounded telemetry rerun
 

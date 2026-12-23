@@ -1,0 +1,12 @@
+{
+  "dataset": "oxford_iiit_pet",
+  "source_split": "trainval",
+  "target_split": "test",
+  "source_count": 3680,
+  "target_count": 3669,
+  "source_labels_sha256": "36507f20a41d70cd76d155ed26c4162fe975bdc8b4f0c40c41ab38b951604564",
+  "target_labels_sha256": "d81929cfdba8815e5cb095a51f64dab651898c832acad5635876f124e6dc28aa",
+  "source_indices_sha256": "24ce379be406ae42914d1d3b73767e5e15bc345573e573c200988cb47e10547f",
+  "target_indices_sha256": "83308eaab044b8daa3b71b8ee6b8b49b176827b93451544e7f00803626f7c389",
+  "manifest_sha256": "a71af39ce0fd649dddeb59f1f5605bdcd5f9ac36011ff0602043985ea4c60fb3"
+}

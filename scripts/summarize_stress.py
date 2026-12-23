@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 
 from rctta.metrics import expected_calibration_error, multiclass_brier_score
+from rctta.protocol import holm_adjust
 from rctta.provenance import file_sha256, loaded_yaml, verify_lock_provenance
 
 KNOWN_METRICS = {
@@ -33,6 +34,7 @@ def validate_locked_matrix(frame: pd.DataFrame, lock: dict) -> None:
     if lock.get("status") != "locked":
         raise ValueError("The evaluation lock is not marked locked")
     required = {
+        "run_id",
         "dataset",
         "scenario",
         "stream_order",
@@ -43,6 +45,9 @@ def validate_locked_matrix(frame: pd.DataFrame, lock: dict) -> None:
         "brier",
         "ood_auroc",
         "ood_fpr95",
+        "known_count",
+        "ood_count",
+        "scenario_manifest_sha256",
     }
     missing = required.difference(frame.columns)
     if missing:
@@ -51,14 +56,21 @@ def validate_locked_matrix(frame: pd.DataFrame, lock: dict) -> None:
     methods = set(frame["method"])
     if methods != locked_methods:
         raise ValueError(f"Expected locked methods {sorted(locked_methods)}, found {sorted(methods)}")
+    locked_datasets = {str(dataset) for dataset in lock["datasets"]}
+    if set(frame["dataset"].astype(str)) != locked_datasets:
+        raise ValueError("Stress summary dataset set differs from the evaluation lock")
+    locked_orders = {str(order) for order in lock["stream_orders"]}
+    if set(frame["stream_order"].astype(str)) != locked_orders:
+        raise ValueError("Stress summary stream-order set differs from the evaluation lock")
     locked_seeds = tuple(int(seed) for seed in lock["seeds"])
     seeds = tuple(sorted(int(seed) for seed in frame["seed"].unique()))
     if seeds != tuple(sorted(locked_seeds)):
         raise ValueError(f"Expected locked seeds {locked_seeds}, found {seeds}")
-    expected_scenarios = {
+    expected_scenarios = {"clean"}
+    expected_scenarios.update(
         f"{corruption}_s{lock['stress_streams']['corruption_severity']}"
         for corruption in lock["stress_streams"]["corruptions"]
-    }
+    )
     expected_scenarios.update(
         f"ood_{int(level * 100):02d}" for level in lock["stress_streams"]["ood_contamination_levels"]
     )
@@ -77,6 +89,11 @@ def validate_locked_matrix(frame: pd.DataFrame, lock: dict) -> None:
     duplicates = frame.duplicated(["dataset", "scenario", "stream_order", "seed", "method"])
     if duplicates.any():
         raise ValueError("Stress summary contains duplicate dataset/scenario/order/seed/method rows")
+    run_ids = {str(value) for value in frame["run_id"].dropna().unique()}
+    if len(run_ids) != 1:
+        raise ValueError(f"Stress summary must contain one immutable run_id, found {sorted(run_ids)}")
+    if frame["scenario_manifest_sha256"].isna().any():
+        raise ValueError("Stress summary contains rows without scenario manifest provenance")
 
 
 def receipt_path(
@@ -110,10 +127,13 @@ def load_observation_blocks(
                 method_arrays[method] = {name: arrays[name].copy() for name in arrays.files}
         tda = method_arrays["tda"]
         gated = method_arrays["gated"]
+        for field in ("stream_indices", "stream_item_ids", "dataset_item_ids", "item_source", "ood_labels"):
+            if field not in tda or field not in gated or not np.array_equal(tda[field], gated[field]):
+                raise ValueError(f"Stream identity field {field} differs between methods for seed {seed}")
+        if len(np.unique(tda["stream_item_ids"])) != len(tda["stream_item_ids"]):
+            raise ValueError(f"Duplicate stream item IDs for seed {seed}")
         if not np.array_equal(tda["known_targets"], gated["known_targets"]):
             raise ValueError(f"Known targets differ between methods for seed {seed}")
-        if not np.array_equal(tda["ood_labels"], gated["ood_labels"]):
-            raise ValueError(f"OOD labels differ between methods for seed {seed}")
         if not np.allclose(tda["ood_scores"], gated["ood_scores"], atol=1e-7, rtol=1e-7):
             raise ValueError(f"OOD scores differ between methods for seed {seed}")
         blocks.append(
@@ -185,13 +205,11 @@ def hierarchical_paired_bootstrap(
     resamples: int,
     within_resamples: int,
     seed: int,
-) -> tuple[float, float, float]:
+) -> tuple[float, float, float, float]:
     points: list[float] = []
     distributions: list[np.ndarray] = []
     for block_index, block in enumerate(blocks):
-        point, draws = within_block_differences(
-            block, metric, within_resamples, seed + block_index * 1009
-        )
+        point, draws = within_block_differences(block, metric, within_resamples, seed + block_index * 1009)
         points.append(point)
         distributions.append(draws)
     point_array = np.asarray(points, dtype=np.float64)
@@ -201,7 +219,8 @@ def hierarchical_paired_bootstrap(
     within_indices = rng.integers(0, within_resamples, size=(resamples, len(blocks)))
     bootstrap_means = distribution_array[block_indices, within_indices].mean(axis=1)
     lower, upper = np.quantile(bootstrap_means, [0.025, 0.975])
-    return float(point_array.mean()), float(lower), float(upper)
+    p_value = 2.0 * min(float(np.mean(bootstrap_means <= 0.0)), float(np.mean(bootstrap_means >= 0.0)))
+    return float(point_array.mean()), float(lower), float(upper), float(min(1.0, p_value))
 
 
 def paired_records(frame: pd.DataFrame, lock: dict, receipts_root: Path) -> list[dict[str, object]]:
@@ -216,15 +235,16 @@ def paired_records(frame: pd.DataFrame, lock: dict, receipts_root: Path) -> list
     grouped = frame.groupby(["dataset", "scenario", "stream_order"], sort=True)
     for group_index, ((dataset, scenario, order), _group) in enumerate(grouped):
         blocks = load_observation_blocks(receipts_root, dataset, scenario, order, seeds)
+        family_records: list[dict[str, object]] = []
         for metric_index, public_metric in enumerate(KNOWN_METRICS):
-            mean, lower, upper = hierarchical_paired_bootstrap(
+            mean, lower, upper, p_value = hierarchical_paired_bootstrap(
                 blocks,
                 public_metric,
                 resamples,
                 within_resamples,
                 base_seed + group_index * 100003 + metric_index,
             )
-            records.append(
+            family_records.append(
                 {
                     "dataset": dataset,
                     "scenario": scenario,
@@ -235,15 +255,27 @@ def paired_records(frame: pd.DataFrame, lock: dict, receipts_root: Path) -> list
                     "mean_difference": mean,
                     "ci_lower": lower,
                     "ci_upper": upper,
+                    "p_value": p_value,
                     "bootstrap_method": confidence["method"],
+                    "estimand": confidence.get("estimand", "fixed_trajectory_item_resampling"),
                     "block_unit": confidence["block_unit"],
                     "within_block_unit": confidence["within_block_unit"],
                     "within_block_resamples": within_resamples,
+                    "multiplicity_method": lock["multiplicity"]["method"],
+                    "multiplicity_family": f"{dataset}:{scenario}:{order}",
                 }
             )
+        adjusted, reject = holm_adjust(
+            [float(record["p_value"]) for record in family_records],
+            alpha=float(lock["multiplicity"]["alpha"]),
+        )
+        for record, adjusted_value, rejected in zip(family_records, adjusted, reject, strict=True):
+            record["holm_adjusted_p_value"] = float(adjusted_value)
+            record["holm_reject"] = bool(rejected)
+            records.append(record)
         if scenario.startswith("ood_"):
             for metric_index, metric in enumerate(OOD_METRICS):
-                mean, lower, upper = hierarchical_paired_bootstrap(
+                mean, lower, upper, _ = hierarchical_paired_bootstrap(
                     blocks,
                     metric,
                     resamples,
@@ -261,10 +293,16 @@ def paired_records(frame: pd.DataFrame, lock: dict, receipts_root: Path) -> list
                         "mean_difference": mean,
                         "ci_lower": lower,
                         "ci_upper": upper,
+                        "p_value": None,
+                        "holm_adjusted_p_value": None,
+                        "holm_reject": None,
                         "bootstrap_method": confidence["method"],
+                        "estimand": "shared_detector_item_resampling",
                         "block_unit": confidence["block_unit"],
-                        "within_block_unit": confidence["within_block_unit"],
+                        "within_block_unit": confidence.get("ood_within_block_unit", "evaluation_item"),
                         "within_block_resamples": within_resamples,
+                        "multiplicity_method": None,
+                        "multiplicity_family": None,
                     }
                 )
     return records
@@ -279,8 +317,8 @@ def main() -> int:
     verify_lock_provenance(lock, root=root, config_path=config_path)
     frame = pd.read_csv(args.summary)
     validate_locked_matrix(frame, lock)
-    receipts_root = args.summary.parent.parent
-    records = paired_records(frame, lock, receipts_root)
+    records_root = args.summary.parent
+    records = paired_records(frame, lock, records_root)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.with_suffix(".json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
     pd.DataFrame(records).to_csv(args.output.with_suffix(".csv"), index=False)

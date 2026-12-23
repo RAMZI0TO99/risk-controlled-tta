@@ -211,3 +211,54 @@ seed-stream blocks and shared within-block known-item resamples. The lock
 contains the config, split, code, runtime, and interval-contract hashes needed
 to reject protocol drift before a runner consumes the evaluation artifacts.
 
+The held-out acceptance and protocol repair slice is now implemented. Locked
+stress runs reject `--limit`, include clean streams, use immutable run roots,
+and cache seed-invariant feature pools without changing seed-specific
+corruptions or stream orders. Receipts hash source-calibration features,
+threshold artifacts, stream identities, and action sidecars. The summary
+declares its fixed-trajectory item-resampling estimand and Holm correction.
+`scripts/accept_heldout.py` is fail-closed on missing receipts, denominator
+drift, target-label use, OOD updates or admissions, OOD cache occupancy,
+prototype drift, manifest mismatch, and incomplete acceptance telemetry.
+
+The final gate has passed over the completed locked five-seed development
+matrix. The completed run is under
+`results/stress_matrix/final_scale20_dev_v4` with 320 receipts and 120 paired
+intervals. The receipt audit is green, and all 12 development gate checks pass.
+The EuroSAT residual-strength sweep selected scale 20, which clears the strict
+EuroSAT Dirichlet clean margin while retaining prediction changes, zero OOD
+updates, zero OOD cache occupancy, and bounded prototype drift. The pool cache
+is built through isolated worker processes because the host reaches its memory
+ceiling during a monolithic OpenCLIP encode.
+
+The CIFAR-10 OOD source artifact is verified, extracted, and recorded in the
+held-out lock. A development-only severity-5 sweep selected residual scale 4
+as the safer setting. Diagnosis of the prior held-out run found that blur,
+JPEG, and noise failed only because source-calibrated gating rejected every
+known item while the acceptance contract still required a prediction change.
+The repaired contract requires a prediction change after any known admission
+and permits a no-change receipt only when all known items were rejected before
+adaptation and no OOD items are present.
+
+The locked held-out evaluator completed 80 receipts in
+`results/heldout_matrix/heldout_change_or_safe_reject_d5718181a71f` using
+isolated, lock-bound EuroSAT and CIFAR-10 feature pools. The rerun of
+`scripts/accept_heldout.py` passes all 80 receipts. OOD updates, admissions,
+and cache occupancy remain zero. This policy repair was made after inspecting
+the prior held-out failures, so the repaired run is recorded as a protocol
+repair result rather than a pre-registered confirmation.
+
+The full scale-4 development rebuild completed under
+`results/stress_matrix/final_scale4_repaired_protocol_v1` with 320 receipts,
+120 paired interval records, a passing receipt audit, and a passing final
+development gate. The scale-4 versus scale-20 comparison is stored in
+`results/dev_matrix/scale4_vs_scale20_comparison.md`. TDA primary metrics are
+unchanged between the runs. Scale 4 lowers gated prediction-change rates while
+improving or preserving most corruption accuracy and Brier values. Both runs
+retain zero gated OOD updates, admissions, and cache occupancy.
+
+Scale 4 is locked as the final setting in
+`configs/final_protocol_lock.yaml`. The final package is
+`artifacts/final_results_scale4_2026-12-23.zip`, with a verified package
+manifest and the unpacked files alongside it.
+

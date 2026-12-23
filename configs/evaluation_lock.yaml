@@ -38,6 +38,8 @@ confidence_intervals:
   resamples: 20000
   within_block_resamples: 64
   seed: 20261219
+  estimand: fixed_trajectory_item_resampling
+  ood_within_block_unit: evaluation_item
 target_label_policy: evaluation_only
 threshold_policy: source_calibration_only
 stress_streams:
@@ -59,20 +61,65 @@ stress_streams:
   - ood_auroc
   - ood_fpr95
 provenance:
-  schema_version: 2
+  schema_version: 3
   config_path: configs/pilot.yaml
-  config_sha256: f8cbeb4ec45f98cad890ef1b1a0a44ca9d22757e4689be3159b671e9dabd0431
+  config_sha256: fe5bcea279bb4e19a6498c99f53bba002f47fd644b81f279a0aec128331fb3ec
   code_files:
+  - src/rctta/protocol.py
   - src/rctta/provenance.py
   - src/rctta/stream_eval.py
   - src/rctta/tta_vlm_adapter.py
+  - src/rctta/streams.py
+  - src/rctta/datasets.py
+  - src/rctta/splits.py
+  - src/rctta/corruptions.py
+  - src/rctta/evaluate.py
+  - src/rctta/model.py
+  - src/rctta/config.py
   - scripts/run_stress_matrix.py
   - scripts/run_comparison_matrix.py
   - scripts/summarize_stress.py
+  - scripts/summarize_comparison.py
   - scripts/audit_receipts.py
-  code_sha256: ed3a848c1cafb12b2ae844f80cb28cdf8b3c968808ecbf7062184b9ff2f80059
+  - scripts/accept_heldout.py
+  - scripts/run_final_dev_gate.py
+  - scripts/encode_pool_cache.py
+  - scripts/prepare_pool_cache.py
+  code_sha256: 2c9afe4f6096652591480858a4e78e991a6845f117cc38dfe2f67539daf47bce
   split_manifests:
     configs/splits/eurosat_split.json: 59bc6c3e0917cca262a7aab704a08b8a53fe3f8f92b6edc5677443a4c0661fb9
+    configs/splits/oxford_iiit_pet_split.json: 7d88ff25739f7eca01ca320123fa1420763e6b8e9c9ff171b136c3728bb61470
+    configs/ood_selections/eurosat_ood_05_seed17.json: b90b112370b01c952f5f54f8570a3510fbf57e04c67a1c9d65dff4d32463fe9a
+    configs/ood_selections/eurosat_ood_05_seed23.json: 1cfecb148aa635a4b8fb64fd964478740f0b8ac4212aa5bae2770857ce72da30
+    configs/ood_selections/eurosat_ood_05_seed29.json: 66c1c43e1dbf3a3b384ee623234528c6a80fbb6212956cd90f5c10f405f63b7e
+    configs/ood_selections/eurosat_ood_05_seed31.json: 885ddc46d80241fa3a1f6b32f06af4ee346086a6b9f7d0b582120777cfd3a3e5
+    configs/ood_selections/eurosat_ood_05_seed37.json: 269af05546b235746ddbb96404627617b4604424f8b594e399104bdb4bb3cc50
+    configs/ood_selections/eurosat_ood_10_seed17.json: 8862b58e9a07b209972764b88ea8c7bda8e6d0695601e716a1bb3950b3b1b60c
+    configs/ood_selections/eurosat_ood_10_seed23.json: 4076c60809ed441ac55e1b3dbf8e2efe3c8235b9461e0e3693480c8ef164a330
+    configs/ood_selections/eurosat_ood_10_seed29.json: 9b9226c808c6a0f8a92c01a786aaa446021608b612476c2eb1db14ccd9ec8f22
+    configs/ood_selections/eurosat_ood_10_seed31.json: 932b60ffc236f3d8cc9e035964e5a2e1aba395aecb585b695badb8e3e763e57d
+    configs/ood_selections/eurosat_ood_10_seed37.json: 8dd246e096ca963b67dfd7ffeb976ff147cd401206ee53dd05e08608e571e1a6
+    configs/ood_selections/eurosat_ood_20_seed17.json: 8ed5ddc00d34c821f77bde82cd38b8d2fe670b59f50739a8f7543f9fccc8f139
+    configs/ood_selections/eurosat_ood_20_seed23.json: 036a154dc76dbf4d9f9b5d4811c4f80a8fccb97eda7f594d12d084c70f2a1928
+    configs/ood_selections/eurosat_ood_20_seed29.json: 0e847d5e8fa9c27d8d691cae4a0fabd0b14837cc66dc9824632e7c263076ce7d
+    configs/ood_selections/eurosat_ood_20_seed31.json: af4b56d8dcadd30d5e453999507b4f7b9c535024f39db030703881ce0aa7654e
+    configs/ood_selections/eurosat_ood_20_seed37.json: 4fb8fd7ed89a2a077edf493c976380f1de72ace9e3cd3ecb638e3a27ad80407b
+    configs/ood_selections/oxford_iiit_pet_ood_05_seed17.json: bdff7c0ec875b49316b67b1f8cc67bb43ab5f023a238b9d5563ae95d185622ae
+    configs/ood_selections/oxford_iiit_pet_ood_05_seed23.json: b69b4ca123e53a63824417350e3cb682ec91d35c8d41c78c7d49afd1c3bf20de
+    configs/ood_selections/oxford_iiit_pet_ood_05_seed29.json: 0bd7f56c752b85046a8433b100759deb7be9c36ceef87a6a5e115d89030d1719
+    configs/ood_selections/oxford_iiit_pet_ood_05_seed31.json: 1e3de875e9d2afc628d60a6e4110c2f836514004615a505bb0fb8b1298043439
+    configs/ood_selections/oxford_iiit_pet_ood_05_seed37.json: 7bc31412b79d4271fa1aff5623a7d669b7af869c71d23f018024ca764e65e10c
+    configs/ood_selections/oxford_iiit_pet_ood_10_seed17.json: 489a2a7f259c25b838cb60a1e8d6ad84a0a74f8df57c4976d02150518b68bc8f
+    configs/ood_selections/oxford_iiit_pet_ood_10_seed23.json: 516830ffd647c0c0f98d23cd232306e374fe49a4a898d062d5309e119b1abf8e
+    configs/ood_selections/oxford_iiit_pet_ood_10_seed29.json: 4187a910f31aaeadee88c7d88d9fc8a26d1e7c29ebad211983a2a78b51872556
+    configs/ood_selections/oxford_iiit_pet_ood_10_seed31.json: a3d25560cb594373d62d415a8b55e320166d0713fad3f6963e12c3d9483a2935
+    configs/ood_selections/oxford_iiit_pet_ood_10_seed37.json: ecd9ef9185b70550f30a4bb0a6ae96703961bbfdd3c493c26dbe7112d778388f
+    configs/ood_selections/oxford_iiit_pet_ood_20_seed17.json: a1b9ff8646c68644d464a904be52150c34620f8a30f3ef6b80d55802248d2f2a
+    configs/ood_selections/oxford_iiit_pet_ood_20_seed23.json: 6cb52278ad89a79ea10e98ad826b2226e6e0ae5a50dc494192ab965e9abd74c3
+    configs/ood_selections/oxford_iiit_pet_ood_20_seed29.json: 95b8f288ceae72dd2900c8d34e34f7875811e8f3f356306a8ee227d59090c9e2
+    configs/ood_selections/oxford_iiit_pet_ood_20_seed31.json: f9e24b8893fe453dcb6abbb44f24c3b603e3e4ca7e5fea422539befb34504f86
+    configs/ood_selections/oxford_iiit_pet_ood_20_seed37.json: c6caa29bd26e562f341787e3e82db771fa4f6c57e5acf8cf961ea051c5645624
+    configs/splits/eurosat_heldout_split.json: 75a58685841e108652072e15940f222348cb2d29ca690ef7d1c7a7d951c6ec38
   runtime:
     python: 3.13.5
     platform: Windows-11-10.0.26200-SP0
@@ -81,4 +128,39 @@ provenance:
     scikit_learn: 1.10.0
     torch: 2.7.0+cu128
     open_clip: 4.3.0
-  lock_sha256: 9d91f048d7e1f0e24f800197082e940950070f10b2692d4c3520f05358eebbb5
+  lock_sha256: b22db49925ca5ef583a0f32fe228b763fea7a9d481da53f4360e9b212d874a8e
+  artifacts:
+    ? .cache/open_clip/models--timm--vit_base_patch16_clip_224.openai/snapshots/977e3dd0ec55ab8da155f2fbeb6b5f54948b6e3d/open_clip_model.safetensors
+    : 4b8699299b1e8997753c64b052ba32031449d5d853f55a039148560ee02b820f
+baseline_method: frozen_clip
+run_id_policy: immutable_lock_hash_directory
+multiplicity:
+  method: holm
+  alpha: 0.05
+  family: dataset_scenario_order
+acceptance:
+  method: gated
+  metrics:
+    accuracy:
+      direction: maximize
+      margin: 0.01
+    ece:
+      direction: minimize
+      margin: 0.02
+    brier:
+      direction: minimize
+      margin: 0.02
+  max_ood_updates: 0
+  max_ood_admissions: 0
+  max_ood_cache_occupancy: 0
+  max_prototype_drift: 0.02
+  min_known_prediction_change_rate: 0.0001
+  prediction_change_policy: change_or_safe_rejection
+  safe_rejection_requires_no_ood: true
+  multiplicity:
+    method: holm
+    alpha: 0.05
+comparison_confidence_intervals:
+  method: paired_seed_bootstrap
+  resamples: 20000
+  seed: 20261219
