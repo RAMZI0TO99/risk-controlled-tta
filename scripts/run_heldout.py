@@ -11,15 +11,21 @@ import sys
 import time
 import traceback
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import torch
 
 from rctta.config import load_config
-from rctta.metrics import classification_metrics
+from rctta.metrics import (
+    classification_metrics,
+    expected_calibration_error,
+    multiclass_brier_score,
+)
 from rctta.model import FrozenCLIP
 from rctta.protocol import (
     heldout_lock_hash,
+    holm_adjust,
     load_manifest,
     prediction_change_acceptance,
     verify_heldout_lock,
@@ -35,13 +41,22 @@ from rctta.provenance import (
 from rctta.stream_eval import calibrate_gate, embedding_ood_scores, evaluate_gated_stream
 from rctta.streams import make_stream_indices
 
+NONINFERIORITY_METRICS = ("accuracy", "ece", "brier")
+NONINFERIORITY_RESAMPLES = 20000
+NONINFERIORITY_WITHIN_RESAMPLES = 64
+NONINFERIORITY_SEED = 20261219
+
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", type=Path, default=Path("configs/pilot.yaml"))
     parser.add_argument("--lock", type=Path, default=Path("configs/heldout_evaluation_lock.yaml"))
     parser.add_argument("--parent-lock", type=Path, default=Path("configs/evaluation_lock.yaml"))
-    parser.add_argument("--pool-root", type=Path, default=Path(".cache/heldout_pool_encodes/eurosat"))
+    parser.add_argument(
+        "--pool-root",
+        type=Path,
+        default=Path(".cache/heldout_pool_encodes_v0.2.0/eurosat"),
+    )
     parser.add_argument("--run-id")
     return parser.parse_args()
 
@@ -53,6 +68,63 @@ def array_digest(values: np.ndarray) -> str:
 def feature_digest(values: np.ndarray) -> str:
     array = np.ascontiguousarray(np.asarray(values, dtype=np.float32))
     return hashlib.sha256(array.tobytes()).hexdigest()
+
+
+def metric_value(probabilities: np.ndarray, targets: np.ndarray, metric: str) -> float:
+    if metric == "accuracy":
+        return float(np.mean(probabilities.argmax(axis=1) == targets))
+    if metric == "ece":
+        return expected_calibration_error(probabilities, targets)
+    if metric == "brier":
+        return multiclass_brier_score(probabilities, targets)
+    raise ValueError(f"Unknown non-inferiority metric: {metric}")
+
+
+def hierarchical_noninferiority_bootstrap(
+    blocks: list[dict[str, np.ndarray]],
+    metric: str,
+    *,
+    direction: str,
+    margin: float,
+    resamples: int,
+    within_resamples: int,
+    seed: int,
+) -> tuple[float, float, float, float]:
+    """Paired hierarchical bootstrap for gated-minus-frozen non-inferiority."""
+
+    points: list[float] = []
+    distributions: list[np.ndarray] = []
+    for block_index, block in enumerate(blocks):
+        targets = block["targets"]
+        base_probs = block["base_probabilities"]
+        gated_probs = block["gated_probabilities"]
+        point = metric_value(gated_probs, targets, metric) - metric_value(base_probs, targets, metric)
+        rng = np.random.default_rng(seed + block_index * 1009)
+        draws = np.empty(within_resamples, dtype=np.float64)
+        n_items = len(targets)
+        for draw_index in range(within_resamples):
+            sampled = rng.integers(0, n_items, size=n_items)
+            draws[draw_index] = metric_value(gated_probs[sampled], targets[sampled], metric) - metric_value(
+                base_probs[sampled], targets[sampled], metric
+            )
+        points.append(point)
+        distributions.append(draws)
+
+    point_array = np.asarray(points, dtype=np.float64)
+    distribution_array = np.asarray(distributions, dtype=np.float64)
+    rng = np.random.default_rng(seed + 7919)
+    block_indices = rng.integers(0, len(blocks), size=(resamples, len(blocks)))
+    within_indices = rng.integers(0, within_resamples, size=(resamples, len(blocks)))
+    bootstrap_means = distribution_array[block_indices, within_indices].mean(axis=1)
+    lower, upper = np.quantile(bootstrap_means, [0.025, 0.975])
+    if direction == "maximize":
+        exceedances = int(np.sum(bootstrap_means <= -margin))
+    elif direction == "minimize":
+        exceedances = int(np.sum(bootstrap_means >= margin))
+    else:
+        raise ValueError(f"Unsupported metric direction: {direction}")
+    p_raw = (exceedances + 1) / (resamples + 1)
+    return float(point_array.mean()), float(lower), float(upper), float(p_raw)
 
 
 def load_pool(
@@ -73,6 +145,8 @@ def load_pool(
         raise ValueError(f"pool lock hash mismatch: {path}")
     if metadata.get("pool") != expected_pool:
         raise ValueError(f"pool type mismatch for {path}")
+    if metadata.get("compute_agreement") is not True:
+        raise ValueError(f"pool metadata must record compute_agreement=True: {path}")
     if expected_seed is not None and int(metadata.get("seed", -1)) != int(expected_seed):
         raise ValueError(f"pool seed mismatch for {path}")
     if expected_corruption is not None and metadata.get("corruption") != expected_corruption:
@@ -155,11 +229,10 @@ def write_selection_manifest(
         "known_count": int(known_count),
         "selected_indices": np.asarray(selected_indices, dtype=np.int64).tolist(),
     }
-    digest = canonical_hash(payload)
-    payload["manifest_sha256"] = digest
+    payload["manifest_sha256"] = canonical_hash(payload)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    return digest
+    return file_sha256(path)
 
 
 def acceptance_checks(metrics: dict, baseline: dict, rules: dict) -> dict[str, bool]:
@@ -170,17 +243,17 @@ def acceptance_checks(metrics: dict, baseline: dict, rules: dict) -> dict[str, b
         checks[f"{metric}_margin"] = (
             delta >= -margin if rule["direction"] == "maximize" else delta <= margin
         )
-    checks["ood_updates_zero"] = int(metrics.get("updated_ood_count", 0)) <= int(
+    checks["ood_updates_zero"] = int(metrics["updated_ood_count"]) <= int(
         rules["max_ood_updates"]
     )
-    checks["ood_admissions_zero"] = int(metrics.get("accepted_ood_count", 0)) <= int(
+    checks["ood_admissions_zero"] = int(metrics["accepted_ood_count"]) <= int(
         rules["max_ood_admissions"]
     )
-    checks["ood_cache_zero"] = int(metrics.get("ood_cache_occupancy", 0)) <= int(
+    checks["ood_cache_zero"] = int(metrics["ood_cache_occupancy"]) <= int(
         rules["max_ood_cache_occupancy"]
     )
     checks["prototype_drift_bound"] = float(
-        metrics.get("final_prototype_drift", np.inf)
+        metrics["final_prototype_drift"]
     ) <= float(rules["max_prototype_drift"])
     checks["prediction_change_or_safe_rejection"] = prediction_change_acceptance(
         metrics, rules
@@ -199,9 +272,15 @@ def main() -> int:
     lock = loaded_yaml(lock_path)
     parent_lock = loaded_yaml(parent_path)
     verify_lock_provenance(parent_lock, root=root, config_path=config_path)
-    verify_heldout_lock(lock, root=root, parent_lock=parent_lock, parent_lock_path=parent_path)
-    if lock.get("status") != "prepared" or lock.get("evaluation_phase") != "held_out":
-        raise ValueError("held-out lock is not prepared for a held-out run")
+    verify_heldout_lock(
+        lock,
+        root=root,
+        parent_lock=parent_lock,
+        parent_lock_path=parent_path,
+        config_path=config_path,
+    )
+    if lock.get("status") not in {"prepared", "locked"} or lock.get("evaluation_phase") != "held_out":
+        raise ValueError("held-out lock is not prepared or locked for a held-out run")
 
     lock_hash = heldout_lock_hash(lock)
     run_id = args.run_id or f"heldout_{lock_hash[:12]}"
@@ -327,7 +406,7 @@ def main() -> int:
     corruptions = tuple(str(name) for name in lock["heldout"]["corruptions"])
     severity = int(lock["heldout"]["corruption_severity"])
     ood_levels = tuple(float(level) for level in lock["heldout"]["ood_contamination_levels"])
-    records: list[dict[str, object]] = []
+    staged: list[dict[str, Any]] = []
     target_labels = np.asarray(target_result["targets"], dtype=np.int64)
     ood_labels = np.asarray(ood_result["targets"], dtype=np.int64)
 
@@ -489,7 +568,7 @@ def main() -> int:
                     "method": "gated",
                     "base_known_metrics": base_metrics,
                     "metrics": metrics,
-                    "provenance": protocol,
+                    "provenance": dict(protocol),
                     "manifest_sha256": scenario_manifest_sha256,
                     "known_count": int(known_mask.sum()),
                     "ood_count": int((~known_mask).sum()),
@@ -504,11 +583,7 @@ def main() -> int:
                     "target_labels_used_during_calibration": False,
                     "ood_labels_used_during_calibration": False,
                     "acceptance_checks": checks,
-                    "multiplicity": {
-                        "method": lock["multiplicity"]["method"],
-                        "family": lock["multiplicity"]["family"],
-                        "holm_adjusted_p_value": 1.0,
-                    },
+                    "multiplicity": {},
                     "calibration": {
                         "shift_threshold": calibrated.shift_threshold,
                         "class_shift_thresholds": calibrated.class_shift_thresholds.tolist(),
@@ -539,7 +614,8 @@ def main() -> int:
                     "known_targets": targets[known_mask].astype(np.int16),
                     "ood_labels": (~known_mask).astype(np.int8),
                     "ood_scores": scores.astype(np.float32),
-                    "known_probabilities": gated["probabilities"][known_mask],
+                    "base_known_probabilities": probabilities[known_mask].astype(np.float32),
+                    "known_probabilities": gated["probabilities"][known_mask].astype(np.float32),
                     "action_adapt": np.asarray(
                         [bool(item["adapt"]) for item in gated["decisions"]], dtype=np.int8
                     ),
@@ -553,28 +629,14 @@ def main() -> int:
                         [bool(item["inference_adapted"]) for item in gated["decisions"]], dtype=np.int8
                     ),
                 }
-                write_receipt(run_root, scenario, order, seed, receipt, observations)
-                records.append(
+                staged.append(
                     {
-                        "run_id": run_id,
                         "dataset": "eurosat",
                         "scenario": scenario,
                         "stream_order": order,
                         "seed": seed,
-                        "method": "gated",
-                        "accuracy": metrics.get("accuracy"),
-                        "macro_f1": metrics.get("macro_f1"),
-                        "ece": metrics.get("ece"),
-                        "brier": metrics.get("brier"),
-                        "samples": metrics.get("samples"),
-                        "known_count": int(known_mask.sum()),
-                        "ood_count": int((~known_mask).sum()),
-                        "final_prototype_drift": metrics.get("final_prototype_drift"),
-                        "known_prediction_change_rate": metrics.get("known_prediction_change_rate"),
-                        "updated_ood_count": metrics.get("updated_ood_count"),
-                        "accepted_ood_count": metrics.get("accepted_ood_count"),
-                        "ood_cache_occupancy": metrics.get("ood_cache_occupancy"),
-                        "scenario_manifest_sha256": scenario_manifest_sha256,
+                        "receipt": receipt,
+                        "observations": observations,
                     }
                 )
                 del features, probabilities, targets, agreements, scores, gated
@@ -583,12 +645,165 @@ def main() -> int:
             gc.collect()
         print(f"  completed held-out seed={seed}", flush=True)
 
+    print("computing paired hierarchical non-inferiority Holm p-values across 16 families", flush=True)
+    alpha = float(lock["multiplicity"]["alpha"])
+    metric_rules = lock["acceptance"]["metrics"]
+    families = sorted({(item["dataset"], item["scenario"], item["stream_order"]) for item in staged})
+    paired_intervals: list[dict[str, object]] = []
+
+    for family_index, (dataset, scenario, order) in enumerate(families):
+        family_items = sorted(
+            (
+                item
+                for item in staged
+                if item["dataset"] == dataset
+                and item["scenario"] == scenario
+                and item["stream_order"] == order
+            ),
+            key=lambda item: int(item["seed"]),
+        )
+        blocks = [
+            {
+                "targets": item["observations"]["known_targets"].astype(np.int64),
+                "base_probabilities": item["observations"]["base_known_probabilities"].astype(np.float64),
+                "gated_probabilities": item["observations"]["known_probabilities"].astype(np.float64),
+            }
+            for item in family_items
+        ]
+        family_id = f"{dataset}:{scenario}:{order}"
+        family_seed = NONINFERIORITY_SEED + family_index * 100003
+        raw_p_values: dict[str, float] = {}
+        stats_by_metric: dict[str, tuple[float, float, float, float]] = {}
+        for metric_index, metric_name in enumerate(NONINFERIORITY_METRICS):
+            rule = metric_rules[metric_name]
+            mean_diff, ci_lower, ci_upper, p_raw = hierarchical_noninferiority_bootstrap(
+                blocks,
+                metric_name,
+                direction=str(rule["direction"]),
+                margin=float(rule["margin"]),
+                resamples=NONINFERIORITY_RESAMPLES,
+                within_resamples=NONINFERIORITY_WITHIN_RESAMPLES,
+                seed=family_seed + metric_index,
+            )
+            raw_p_values[metric_name] = p_raw
+            stats_by_metric[metric_name] = (mean_diff, ci_lower, ci_upper, p_raw)
+
+        adjusted, reject = holm_adjust(
+            [raw_p_values[name] for name in NONINFERIORITY_METRICS],
+            alpha=alpha,
+        )
+        adjusted_by_metric = {
+            name: float(adjusted[idx]) for idx, name in enumerate(NONINFERIORITY_METRICS)
+        }
+        reject_by_metric = {
+            name: bool(reject[idx]) for idx, name in enumerate(NONINFERIORITY_METRICS)
+        }
+        holm_max_p = float(np.max(adjusted))
+        holm_reject_all = bool(np.all(reject))
+
+        multiplicity_payload = {
+            "method": str(lock["multiplicity"]["method"]),
+            "alpha": alpha,
+            "family": str(lock["multiplicity"]["family"]),
+            "family_id": family_id,
+            "test": "paired_hierarchical_noninferiority_bootstrap",
+            "resamples": NONINFERIORITY_RESAMPLES,
+            "within_block_resamples": NONINFERIORITY_WITHIN_RESAMPLES,
+            "seed": NONINFERIORITY_SEED,
+            "metric_p_values": raw_p_values,
+            "metric_holm_adjusted_p_values": adjusted_by_metric,
+            "holm_adjusted_p_value": holm_max_p,
+            "holm_reject_all": holm_reject_all,
+        }
+        for item in family_items:
+            item["receipt"]["multiplicity"] = dict(multiplicity_payload)
+            item["receipt"]["acceptance_checks"]["noninferiority_holm"] = holm_reject_all
+
+        for metric_name in NONINFERIORITY_METRICS:
+            rule = metric_rules[metric_name]
+            mean_diff, ci_lower, ci_upper, p_raw = stats_by_metric[metric_name]
+            paired_intervals.append(
+                {
+                    "dataset": dataset,
+                    "scenario": scenario,
+                    "stream_order": order,
+                    "metric": metric_name,
+                    "comparison": "gated_minus_frozen",
+                    "direction": str(rule["direction"]),
+                    "margin": float(rule["margin"]),
+                    "n_pairs": len(blocks),
+                    "mean_difference": mean_diff,
+                    "ci_lower": ci_lower,
+                    "ci_upper": ci_upper,
+                    "p_value": p_raw,
+                    "holm_adjusted_p_value": adjusted_by_metric[metric_name],
+                    "holm_reject": reject_by_metric[metric_name],
+                    "bootstrap_method": "paired_hierarchical_noninferiority_bootstrap",
+                    "resamples": NONINFERIORITY_RESAMPLES,
+                    "within_block_resamples": NONINFERIORITY_WITHIN_RESAMPLES,
+                    "seed": NONINFERIORITY_SEED,
+                    "multiplicity_method": str(lock["multiplicity"]["method"]),
+                    "multiplicity_alpha": alpha,
+                    "multiplicity_family": family_id,
+                }
+            )
+
+    records: list[dict[str, object]] = []
+    for item in staged:
+        receipt = item["receipt"]
+        observations = item["observations"]
+        metrics = receipt["metrics"]
+        write_receipt(
+            run_root,
+            str(item["scenario"]),
+            str(item["stream_order"]),
+            int(item["seed"]),
+            receipt,
+            observations,
+        )
+        records.append(
+            {
+                "run_id": run_id,
+                "dataset": "eurosat",
+                "scenario": item["scenario"],
+                "stream_order": item["stream_order"],
+                "seed": item["seed"],
+                "method": "gated",
+                "accuracy": metrics.get("accuracy"),
+                "macro_f1": metrics.get("macro_f1"),
+                "ece": metrics.get("ece"),
+                "brier": metrics.get("brier"),
+                "samples": metrics.get("samples"),
+                "known_count": receipt["known_count"],
+                "ood_count": receipt["ood_count"],
+                "final_prototype_drift": metrics.get("final_prototype_drift"),
+                "known_prediction_change_rate": metrics.get("known_prediction_change_rate"),
+                "updated_ood_count": metrics.get("updated_ood_count"),
+                "accepted_ood_count": metrics.get("accepted_ood_count"),
+                "ood_cache_occupancy": metrics.get("ood_cache_occupancy"),
+                "holm_adjusted_p_value": receipt["multiplicity"]["holm_adjusted_p_value"],
+                "holm_reject_all": receipt["multiplicity"]["holm_reject_all"],
+                "scenario_manifest_sha256": receipt["scenario_manifest_sha256"],
+            }
+        )
+
     (run_root / "summary.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
     with (run_root / "summary.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.DictWriter(handle, fieldnames=list(records[0]))
         writer.writeheader()
         writer.writerows(records)
-    print(f"Wrote {len(records)} held-out receipts to {run_root}")
+
+    (run_root / "paired_intervals.json").write_text(
+        json.dumps(paired_intervals, indent=2) + "\n", encoding="utf-8"
+    )
+    with (run_root / "paired_intervals.csv").open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.DictWriter(handle, fieldnames=list(paired_intervals[0]))
+        writer.writeheader()
+        writer.writerows(paired_intervals)
+
+    print(
+        f"Wrote {len(records)} held-out receipts and {len(paired_intervals)} paired intervals to {run_root}"
+    )
     return 0
 
 

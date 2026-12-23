@@ -114,18 +114,31 @@ def heldout_lock_hash(lock: dict[str, Any]) -> str:
 
 
 def verify_heldout_lock(
-    lock: dict[str, Any], *, root: str | Path, parent_lock: dict[str, Any], parent_lock_path: str | Path
+    lock: dict[str, Any],
+    *,
+    root: str | Path,
+    parent_lock: dict[str, Any],
+    parent_lock_path: str | Path,
+    config_path: str | Path | None = None,
 ) -> None:
     provenance = lock.get("provenance")
     if not isinstance(provenance, dict):
         raise TypeError("held-out lock is missing provenance")
-    if lock.get("status") != "prepared":
-        raise ValueError("held-out lock must remain prepared until a held-out run exists")
+    if lock.get("status") not in {"prepared", "locked"}:
+        raise ValueError("held-out lock status must be prepared or locked")
     if provenance.get("lock_sha256") != heldout_lock_hash(lock):
         raise ValueError("held-out lock self-hash does not match")
     parent_hash = parent_lock.get("provenance", {}).get("lock_sha256")
     if provenance.get("parent_lock_sha256") != parent_hash:
         raise ValueError("held-out lock is based on a different development lock")
+    parent_config_hash = parent_lock.get("provenance", {}).get("config_sha256")
+    if not parent_config_hash or provenance.get("config_sha256") != parent_config_hash:
+        raise ValueError("held-out lock config hash does not match the development lock")
+    if config_path is not None:
+        from .provenance import config_sha256
+
+        if provenance.get("config_sha256") != config_sha256(config_path):
+            raise ValueError("held-out lock config hash does not match the pilot config")
     parent_path = Path(parent_lock_path)
     if parent_path.is_absolute():
         parent_path = parent_path.relative_to(Path(root).resolve())

@@ -156,6 +156,7 @@ def main() -> int:
     run_ids: set[str] = set()
     lock_provenance = lock.get("provenance", {})
     receipt_revisions: set[str] = set()
+    receipts_root_resolved = args.receipts_root.resolve()
     for record in records:
         path = Path(record.get("_path", "unknown"))
         provenance = record.get("provenance")
@@ -173,9 +174,13 @@ def main() -> int:
         runtime = lock_provenance.get("runtime")
         if runtime is not None and provenance.get("runtime") != runtime:
             provenance_errors.append(f"{path}: provenance.runtime differs from the lock")
+        if provenance.get("git_dirty") is not False:
+            provenance_errors.append(f"{path}: provenance.git_dirty must be False")
         revision = provenance.get("git_revision")
-        if revision:
-            receipt_revisions.add(str(revision))
+        if isinstance(revision, str) and revision.strip() and revision.strip() != "unavailable":
+            receipt_revisions.add(revision.strip())
+        else:
+            provenance_errors.append(f"{path}: missing or unavailable git_revision")
         source_calibration = record.get("source_calibration")
         if (
             not isinstance(source_calibration, dict)
@@ -189,25 +194,35 @@ def main() -> int:
         if not threshold_artifact or not threshold_hash:
             provenance_errors.append(f"{path}: missing threshold artifact provenance")
         else:
-            threshold_path = root / str(threshold_artifact)
-            try:
-                if file_sha256(threshold_path) != threshold_hash:
-                    provenance_errors.append(f"{path}: threshold artifact hash mismatch")
-            except OSError as error:
-                provenance_errors.append(f"{threshold_path}: {error}")
+            threshold_path = (root / str(threshold_artifact)).resolve()
+            if not threshold_path.is_relative_to(receipts_root_resolved):
+                provenance_errors.append(f"{path}: threshold artifact escapes receipts root")
+            else:
+                try:
+                    if file_sha256(threshold_path) != threshold_hash:
+                        provenance_errors.append(f"{path}: threshold artifact hash mismatch")
+                except OSError as error:
+                    provenance_errors.append(f"{threshold_path}: {error}")
         observations_file = provenance.get("observations_file")
         observations_hash = provenance.get("observations_sha256")
         if not observations_file or not observations_hash:
             provenance_errors.append(f"{path}: missing observation sidecar provenance")
         else:
-            observations_path = path.parent / str(observations_file)
-            try:
-                if file_sha256(observations_path) != observations_hash:
-                    provenance_errors.append(f"{observations_path}: observation sidecar hash mismatch")
-            except OSError as error:
-                provenance_errors.append(f"{observations_path}: {error}")
-    if len(receipt_revisions) > 1:
-        provenance_errors.append("Receipts were produced by more than one git revision")
+            observations_path = (path.parent / str(observations_file)).resolve()
+            if not observations_path.is_relative_to(path.parent.resolve()):
+                provenance_errors.append(f"{path}: observation sidecar escapes receipt directory")
+            else:
+                try:
+                    if file_sha256(observations_path) != observations_hash:
+                        provenance_errors.append(
+                            f"{observations_path}: observation sidecar hash mismatch"
+                        )
+                except OSError as error:
+                    provenance_errors.append(f"{observations_path}: {error}")
+    if records and len(receipt_revisions) != 1:
+        provenance_errors.append(
+            f"Expected one consistent git_revision across receipts, found {sorted(receipt_revisions)}"
+        )
     if len(run_ids) != 1:
         provenance_errors.append(f"Expected one immutable run_id, found {sorted(run_ids)}")
     add_check(
@@ -260,8 +275,8 @@ def main() -> int:
             if field not in record:
                 schema_errors.append(f"{path}: missing {field}")
         for field in ("accuracy", "macro_f1", "ece", "brier", "samples", "elapsed_seconds", "peak_gpu_memory_mb"):
-            if field not in metrics:
-                schema_errors.append(f"{path}: missing metrics.{field}")
+            if field not in metrics or metrics[field] is None:
+                schema_errors.append(f"{path}: missing or null metrics.{field}")
         method = record.get("method")
         required_method_fields = (
             ("adaptation_rate", "update_rate", "final_prototype_drift") + GATED_ACTION_METRICS
@@ -270,8 +285,8 @@ def main() -> int:
             + TDA_TELEMETRY_FIELDS
         )
         for field in required_method_fields:
-            if field not in metrics:
-                schema_errors.append(f"{path}: missing {method} telemetry metrics.{field}")
+            if field not in metrics or metrics[field] is None:
+                schema_errors.append(f"{path}: missing or null {method} telemetry metrics.{field}")
         bounded = ("accuracy", "macro_f1", "ece", "adaptation_rate", "update_rate", "prediction_change_rate")
         for field in bounded:
             if metrics.get(field) is None:
@@ -487,7 +502,11 @@ def main() -> int:
         observations_file = provenance.get("observations_file")
         if not observations_file:
             continue
-        path = Path(record["_path"]).parent / str(observations_file)
+        receipt_dir = Path(record["_path"]).parent.resolve()
+        path = (receipt_dir / str(observations_file)).resolve()
+        if not path.is_relative_to(receipt_dir):
+            identity_errors.append(f"{record['_path']}: observation sidecar escapes receipt directory")
+            continue
         try:
             with np.load(path) as arrays:
                 required = {"stream_indices", "stream_item_ids", "dataset_item_ids", "item_source", "ood_labels"}

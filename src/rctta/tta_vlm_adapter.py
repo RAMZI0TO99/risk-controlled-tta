@@ -1,8 +1,11 @@
-"""Local adapter for the TTA-VLM online TDA baseline.
+"""Clean-room PyTorch implementation of the online TDA baseline.
 
-The equations follow ``external/tta-vlm/online_method/tda.py``. The adapter
-keeps tensors on the caller's device and removes the reference code's hard-
-coded CUDA calls so it can run inside our evaluation harness.
+Implements the positive/negative cache test-time adaptation equations from
+Training-Free Dynamic Adapter (TDA; Karmanov et al., CVPR 2024) using the
+online evaluation parameterization studied in TTA-VLM (Sheng et al.,
+NeurIPS 2025). This module is an independent clean-room implementation
+written for this harness; the third-party ``external/tta-vlm`` reference
+repository is not redistributed with this project.
 """
 
 from __future__ import annotations

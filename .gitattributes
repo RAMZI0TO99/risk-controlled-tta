@@ -1,9 +1,15 @@
-artifacts/final_results_scale4_2026-12-23.zip filter=lfs diff=lfs merge=lfs -text
+artifacts/*.zip filter=lfs diff=lfs merge=lfs -text
 
 # Protocol provenance hashes are defined over stable working-tree bytes.
-# Keep source code in LF and generated lock/manifests in CRLF to match the
-# recorded release artifacts on every checkout platform.
+# Keep source code, docs, and metadata in LF and generated lock/manifests in
+# CRLF to match the recorded release artifacts on every checkout platform.
 *.py text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+.gitattributes text eol=lf
+.gitignore text eol=lf
+LICENSE text eol=lf
+uv.lock text eol=lf
 configs/*.yaml text eol=crlf
 configs/**/*.yaml text eol=crlf
 configs/*.json text eol=crlf

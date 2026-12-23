@@ -25,6 +25,7 @@ from rctta.model import FrozenCLIP
 from rctta.protocol import verify_ood_selection_manifest, verify_pet_split_manifest
 from rctta.provenance import (
     canonical_hash,
+    config_sha256,
     file_sha256,
     loaded_yaml,
     receipt_provenance,
@@ -200,11 +201,16 @@ def _decision_arrays(method: str, decisions: list[dict]) -> dict[str, np.ndarray
 
 
 def _prepare_dataset_cache(
-    dataset_name: str, config: dict, root: Path, split_seed: int, manifest_dir: Path
+    dataset_name: str,
+    config: dict,
+    config_path: Path,
+    root: Path,
+    split_seed: int,
+    manifest_dir: Path,
 ) -> dict[str, object]:
     """Encode seed-invariant pools once while retaining seed-specific corruption streams."""
 
-    cache_root = root / ".cache" / "stress_pool_encodes" / dataset_name
+    cache_root = root / ".cache" / "stress_pool_encodes_v0.2.0" / dataset_name
     cache_root.mkdir(parents=True, exist_ok=True)
     ood_name = "eurosat" if dataset_name == "oxford_iiit_pet" else "oxford_iiit_pet"
     ood_split = "test" if ood_name == "oxford_iiit_pet" else None
@@ -214,7 +220,11 @@ def _prepare_dataset_cache(
             return {key: np.asarray(encoded[key]).copy() for key in encoded.files}
 
     cached_paths = {pool: cache_root / f"{pool}.npz" for pool in ("source", "clean", "ood")}
-    cache_ready = all(path.exists() for path in cached_paths.values())
+    manifest_path = cache_root / "manifest.json"
+    split_manifest_path = manifest_dir / f"{dataset_name}_split.json"
+    expected_config_sha = config_sha256(config_path)
+    expected_split_sha = file_sha256(split_manifest_path)
+    has_any_cache = manifest_path.exists() or any(path.exists() for path in cached_paths.values())
 
     def encode_pool(pool: str) -> dict[str, np.ndarray]:
         output = cache_root / f"{pool}.npz"
@@ -228,7 +238,7 @@ def _prepare_dataset_cache(
             "--pool",
             pool,
             "--config",
-            str(root / "configs" / "pilot.yaml"),
+            str(config_path),
             "--split-seed",
             str(split_seed),
             "--manifest-dir",
@@ -260,12 +270,33 @@ def _prepare_dataset_cache(
             with np.load(chunk_output) as encoded:
                 chunks.append({key: np.asarray(encoded[key]).copy() for key in encoded.files})
             chunk_output.unlink()
-        return {
+        merged = {
             key: np.concatenate([chunk[key] for chunk in chunks], axis=0)
             for key in ("probabilities", "features", "targets", "agreements")
         }
+        np.savez_compressed(output, **merged)
+        return merged
 
-    if cache_ready:
+    if has_any_cache:
+        if not manifest_path.is_file() or not all(path.is_file() for path in cached_paths.values()):
+            raise ValueError(
+                f"Incomplete stress pool cache in {cache_root}; regenerate with scripts/prepare_pool_cache.py"
+            )
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        if manifest.get("dataset") != dataset_name or int(manifest.get("split_seed", -1)) != int(split_seed):
+            raise ValueError(f"Stress pool cache identity mismatch in {manifest_path}")
+        if manifest.get("config_sha256") != expected_config_sha:
+            raise ValueError(f"Stress pool cache config_sha256 mismatch in {manifest_path}")
+        if manifest.get("split_manifest_sha256") != expected_split_sha:
+            raise ValueError(f"Stress pool cache split_manifest_sha256 mismatch in {manifest_path}")
+        if manifest.get("compute_agreement") is not True:
+            raise ValueError(f"Stress pool cache must record compute_agreement=True in {manifest_path}")
+        files = manifest.get("files")
+        if not isinstance(files, dict):
+            raise ValueError(f"Stress pool cache manifest is missing files mapping: {manifest_path}")
+        for pool_name, path in cached_paths.items():
+            if file_sha256(path) != files.get(f"{pool_name}.npz"):
+                raise ValueError(f"Stress pool cache SHA-256 mismatch for {path}")
         source_result = load_pool(cached_paths["source"])
         clean_target = load_pool(cached_paths["clean"])
         ood_encoded = load_pool(cached_paths["ood"])
@@ -280,6 +311,25 @@ def _prepare_dataset_cache(
         source_result = encode_pool("source")
         clean_target = encode_pool("clean")
         ood_encoded = encode_pool("ood")
+        manifest = {
+            "schema_version": 2,
+            "dataset": dataset_name,
+            "split_seed": split_seed,
+            "config_sha256": expected_config_sha,
+            "split_manifest": split_manifest_path.relative_to(root).as_posix(),
+            "split_manifest_sha256": expected_split_sha,
+            "compute_agreement": True,
+            "source_count": int(source_result["targets"].shape[0]),
+            "clean_count": int(clean_target["targets"].shape[0]),
+            "ood_count": int(ood_encoded["targets"].shape[0]),
+            "files": {
+                f"{pool_name}.npz": file_sha256(path)
+                for pool_name, path in cached_paths.items()
+            },
+        }
+        manifest_path.write_text(
+            json.dumps(manifest, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
 
     # A final model instance serves only stream evaluation. The pool workers
     # have exited, so their OpenCLIP allocators cannot accumulate in this process.
@@ -422,7 +472,9 @@ def main() -> int:
             print(f"[{completed}/{total}] encoding stress inputs {dataset_name} seed={seed}", flush=True)
             cached = dataset_cache.get(dataset_name)
             if cached is None:
-                cached = _prepare_dataset_cache(dataset_name, config, root, split_seed, manifest_dir)
+                cached = _prepare_dataset_cache(
+                    dataset_name, config, config_path, root, split_seed, manifest_dir
+                )
                 dataset_cache[dataset_name] = cached
             clip = cached["clip"]
             target_indices = cached["target_indices"]

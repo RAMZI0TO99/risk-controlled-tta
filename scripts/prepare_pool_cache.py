@@ -11,6 +11,8 @@ from pathlib import Path
 
 import numpy as np
 
+from rctta.provenance import config_sha256, file_sha256
+
 EUROSAT_CLASS_NAMES = [
     "Annual Crop Land",
     "Forest",
@@ -177,21 +179,20 @@ def main() -> int:
     target_class_names = pet_class_names(data_root) if args.dataset == "oxford_iiit_pet" else EUROSAT_CLASS_NAMES
     ood_name = "eurosat" if args.dataset == "oxford_iiit_pet" else "oxford_iiit_pet"
     ood_count = eurosat_count(data_root) if ood_name == "eurosat" else pet_test_count(data_root)
-    cache_root = root / ".cache" / "stress_pool_encodes" / args.dataset
+    cache_root = root / ".cache" / "stress_pool_encodes_v0.2.0" / args.dataset
     cache_root.mkdir(parents=True, exist_ok=True)
     for path in cache_root.glob("ood_*.npz"):
         path.unlink()
 
     source_output = cache_root / "source.npz"
     clean_output = cache_root / "clean.npz"
-    if not source_output.exists():
-        run_worker(root, args.dataset, "source", config, args.split_seed, manifest_dir, source_output)
-    else:
-        print(f"using cached {args.dataset} source", flush=True)
-    if not clean_output.exists():
-        run_worker(root, args.dataset, "clean", config, args.split_seed, manifest_dir, clean_output)
-    else:
-        print(f"using cached {args.dataset} clean", flush=True)
+    ood_output = cache_root / "ood.npz"
+    split_manifest_path = manifest_dir / f"{args.dataset}_split.json"
+    expected_config_sha = config_sha256(config)
+    expected_split_sha = file_sha256(split_manifest_path)
+
+    run_worker(root, args.dataset, "source", config, args.split_seed, manifest_dir, source_output)
+    run_worker(root, args.dataset, "clean", config, args.split_seed, manifest_dir, clean_output)
 
     chunks: list[dict[str, np.ndarray]] = []
     for start in range(0, ood_count, args.chunk_size):
@@ -210,24 +211,35 @@ def main() -> int:
             )
         )
     np.savez_compressed(
-        cache_root / "ood.npz",
+        ood_output,
         **{
             key: np.concatenate([chunk[key] for chunk in chunks], axis=0)
             for key in ("probabilities", "features", "targets", "agreements")
         },
     )
+    with np.load(source_output) as source_npz:
+        source_count = int(source_npz["targets"].shape[0])
+    with np.load(clean_output) as clean_npz:
+        clean_count = int(clean_npz["targets"].shape[0])
+    manifest = {
+        "schema_version": 2,
+        "dataset": args.dataset,
+        "split_seed": args.split_seed,
+        "config_sha256": expected_config_sha,
+        "split_manifest": split_manifest_path.relative_to(root).as_posix(),
+        "split_manifest_sha256": expected_split_sha,
+        "compute_agreement": True,
+        "source_count": source_count,
+        "clean_count": clean_count,
+        "ood_count": ood_count,
+        "files": {
+            "source.npz": file_sha256(source_output),
+            "clean.npz": file_sha256(clean_output),
+            "ood.npz": file_sha256(ood_output),
+        },
+    }
     (cache_root / "manifest.json").write_text(
-        json.dumps(
-            {
-                "dataset": args.dataset,
-                "split_seed": args.split_seed,
-                "source_count": int(np.load(cache_root / "source.npz")["targets"].shape[0]),
-                "clean_count": int(np.load(cache_root / "clean.npz")["targets"].shape[0]),
-                "ood_count": ood_count,
-            },
-            indent=2,
-        )
-        + "\n",
+        json.dumps(manifest, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
     )
     print(f"prepared {args.dataset} pools", flush=True)

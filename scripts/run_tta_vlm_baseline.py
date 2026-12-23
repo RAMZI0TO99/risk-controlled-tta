@@ -34,13 +34,14 @@ def main() -> int:
     args = parse_args()
     config = load_config(args.config)
     seed = config["project"]["seed"] if args.seed is None else args.seed
+    root = Path(__file__).parents[1]
     clip = FrozenCLIP.load(
         model_name=config["model"]["name"],
         pretrained=config["model"]["pretrained"],
         device=config["model"]["device"],
         precision=config["model"]["precision"],
         force_quick_gelu=config["model"]["force_quick_gelu"],
-        cache_dir="D:/Aenv/pro 4/.cache/open_clip",
+        cache_dir=root / ".cache" / "open_clip",
     )
     if args.dataset == "oxford_iiit_pet":
         source_info = load_dataset(args.dataset, config["project"]["data_root"], clip.preprocess, "trainval")

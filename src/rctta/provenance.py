@@ -89,6 +89,20 @@ def git_revision(root: str | Path) -> str:
     return result.stdout.strip()
 
 
+def git_dirty(root: str | Path) -> bool | None:
+    try:
+        result = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=Path(root),
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return bool(result.stdout.strip())
+
+
 def lock_sha256(lock: dict[str, Any]) -> str:
     normalized = copy.deepcopy(lock)
     provenance = normalized.setdefault("provenance", {})
@@ -140,17 +154,27 @@ def receipt_provenance(
 ) -> dict[str, Any]:
     provenance = lock["provenance"]
     split_manifests = dict(provenance.get("split_manifests", {}))
-    return {
+    resolved_root = Path(root).resolve()
+    resolved_config = Path(config_path).resolve()
+    try:
+        relative_config_path = resolved_config.relative_to(resolved_root).as_posix()
+    except ValueError:
+        relative_config_path = Path(config_path).as_posix()
+    payload: dict[str, Any] = {
         "schema_version": int(provenance.get("schema_version", 1)),
         "lock_sha256": provenance["lock_sha256"],
         "config_sha256": provenance["config_sha256"],
         "code_sha256": provenance["code_sha256"],
         "git_revision": git_revision(root),
+        "git_dirty": git_dirty(root),
         "runtime": runtime_provenance(),
         "split_manifests": split_manifests,
         "artifacts": dict(provenance.get("artifacts", {})),
-        "config_path": str(Path(config_path).as_posix()),
+        "config_path": relative_config_path,
     }
+    if "parent_lock_sha256" in provenance:
+        payload["parent_lock_sha256"] = provenance["parent_lock_sha256"]
+    return payload
 
 
 def save_npz_with_hash(path: str | Path, arrays: dict[str, Any]) -> str:

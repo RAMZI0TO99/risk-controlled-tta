@@ -181,6 +181,84 @@ def test_gated_stream_reports_known_ood_action_telemetry() -> None:
     assert metrics["accepted_known_count"] + metrics["rejected_known_count"] == 2
 
 
+def test_gated_stream_never_records_unemitted_counterfactual_prediction_changes() -> None:
+    # First item is known and updates class 0 heavily away from class 0 toward class 1;
+    # second item is OOD (ood_score > ood_threshold) so adapted inference is NOT emitted.
+    features = np.array([[0.0, 1.0], [0.6, 0.8]], dtype=np.float32)
+    base_probabilities = np.array([[0.95, 0.05], [0.51, 0.49]], dtype=np.float32)
+    targets = np.array([0, -1], dtype=np.int64)
+    calibrated = CalibratedGate(
+        source_mean=np.array([1.0, 0.0], dtype=np.float32),
+        shift_threshold=2.0,
+        class_means=np.eye(2, dtype=np.float32),
+        class_shift_thresholds=np.full(2, 2.0, dtype=np.float32),
+        confidence_threshold=0.0,
+        agreement_threshold=0.0,
+        ood_threshold=0.5,
+    )
+    result = evaluate_gated_stream(
+        features=features,
+        base_probabilities=base_probabilities,
+        targets=targets,
+        text_features=np.eye(2, dtype=np.float32),
+        logit_scale=5.0,
+        calibrated=calibrated,
+        ema_rate=1.0,
+        anchor_cosine_floor=0.0,
+        max_updates_per_class=4,
+        visual_residual_scale=20.0,
+        max_logit_delta=5.0,
+        agreements=np.ones(2, dtype=np.float32),
+        ood_scores=np.array([0.0, 0.9], dtype=np.float32),
+        metric_mask=np.array([True, False]),
+    )
+    ood_decision = result["decisions"][1]
+    assert ood_decision["inference_adapted"] is False
+    assert ood_decision["prediction_change"] is False
+    assert np.allclose(result["probabilities"][1], base_probabilities[1])
+    assert result["metrics"]["ood_prediction_change_rate"] == 0.0
+
+
+def test_zero_update_stream_has_exact_zero_drift_and_prediction_change() -> None:
+    text = torch.tensor([[1.0, 0.0], [0.0, 1.0]], dtype=torch.float32)
+    visual = torch.tensor([[0.6, 0.8], [0.8, 0.6]], dtype=torch.float32)
+    state = PrototypeState(text, visual_anchors=visual)
+    assert state.drift() == 0.0
+    assert state.drift(0) == 0.0
+    assert state.drift(1) == 0.0
+
+    features = np.array([[0.70710678, 0.70710678], [0.70710678, 0.70710678]], dtype=np.float32)
+    base_probabilities = np.array([[0.500001, 0.499999], [0.499999, 0.500001]], dtype=np.float32)
+    targets = np.array([0, 1], dtype=np.int64)
+    calibrated = CalibratedGate(
+        source_mean=np.array([1.0, 0.0], dtype=np.float32),
+        shift_threshold=2.0,
+        class_means=np.array([[0.6, 0.8], [0.8, 0.6]], dtype=np.float32),
+        class_shift_thresholds=np.full(2, 2.0, dtype=np.float32),
+        confidence_threshold=0.99,
+        agreement_threshold=1.0,
+        ood_threshold=0.5,
+    )
+    result = evaluate_gated_stream(
+        features=features,
+        base_probabilities=base_probabilities,
+        targets=targets,
+        text_features=np.eye(2, dtype=np.float32),
+        logit_scale=10.0,
+        calibrated=calibrated,
+        ema_rate=0.05,
+        anchor_cosine_floor=0.98,
+        max_updates_per_class=4,
+        agreements=np.ones(2, dtype=np.float32),
+        ood_scores=np.array([0.1, 0.1], dtype=np.float32),
+        enable_updates=False,
+        metric_mask=np.array([True, True]),
+    )
+    assert result["metrics"]["final_prototype_drift"] == 0.0
+    assert result["metrics"]["known_prediction_change_rate"] == 0.0
+    assert np.array_equal(result["probabilities"], base_probabilities)
+
+
 def test_noise_corruption_is_deterministic() -> None:
     image = Image.new("RGB", (8, 8), color=(128, 128, 128))
     first = apply_corruption(image, "noise", 3, seed=17)

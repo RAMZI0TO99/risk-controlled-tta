@@ -38,17 +38,22 @@ class FrozenCLIP:
         device: str = "cuda",
         precision: str = "fp16",
         force_quick_gelu: bool = True,
-        cache_dir: str | Path = "D:/Aenv/pro 4/.cache/open_clip",
+        cache_dir: str | Path | None = None,
     ) -> FrozenCLIP:
         resolved_device = torch.device(device if device == "cpu" or torch.cuda.is_available() else "cpu")
         resolved_precision = precision if resolved_device.type == "cuda" else "fp32"
+        resolved_cache_dir = (
+            Path(__file__).resolve().parents[2] / ".cache" / "open_clip"
+            if cache_dir is None
+            else Path(cache_dir)
+        )
         model, _, preprocess = open_clip.create_model_and_transforms(
             model_name,
             pretrained=pretrained,
             device=resolved_device,
             precision=resolved_precision,
             force_quick_gelu=force_quick_gelu,
-            cache_dir=str(cache_dir),
+            cache_dir=str(resolved_cache_dir),
         )
         model.eval()
         for parameter in model.parameters():

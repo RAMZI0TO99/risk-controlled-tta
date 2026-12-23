@@ -120,7 +120,9 @@ def load_observation_blocks(
             observations_hash = provenance.get("observations_sha256")
             if not observations_file or not observations_hash:
                 raise ValueError(f"Missing observation provenance in {path}")
-            observations_path = path.parent / observations_file
+            observations_path = (path.parent / observations_file).resolve()
+            if not observations_path.is_relative_to(path.parent.resolve()):
+                raise ValueError(f"Observation sidecar escapes receipt directory: {observations_file}")
             if file_sha256(observations_path) != observations_hash:
                 raise ValueError(f"Observation sidecar hash mismatch in {observations_path}")
             with np.load(observations_path) as arrays:
@@ -219,8 +221,10 @@ def hierarchical_paired_bootstrap(
     within_indices = rng.integers(0, within_resamples, size=(resamples, len(blocks)))
     bootstrap_means = distribution_array[block_indices, within_indices].mean(axis=1)
     lower, upper = np.quantile(bootstrap_means, [0.025, 0.975])
-    p_value = 2.0 * min(float(np.mean(bootstrap_means <= 0.0)), float(np.mean(bootstrap_means >= 0.0)))
-    return float(point_array.mean()), float(lower), float(upper), float(min(1.0, p_value))
+    left_tail = (int(np.sum(bootstrap_means <= 0.0)) + 1) / (resamples + 1)
+    right_tail = (int(np.sum(bootstrap_means >= 0.0)) + 1) / (resamples + 1)
+    p_value = min(1.0, 2.0 * min(left_tail, right_tail))
+    return float(point_array.mean()), float(lower), float(upper), float(p_value)
 
 
 def paired_records(frame: pd.DataFrame, lock: dict, receipts_root: Path) -> list[dict[str, object]]:

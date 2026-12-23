@@ -50,7 +50,11 @@ def main() -> int:
     config_path = args.config if args.config.is_absolute() else root / args.config
     lock = loaded_yaml(lock_path)
     verify_lock_provenance(lock, root=root, config_path=config_path)
-    summary_path = args.summary if args.summary is not None else _latest_summary(root, lock)
+    summary_path = (
+        (args.summary if args.summary.is_absolute() else root / args.summary)
+        if args.summary is not None
+        else _latest_summary(root, lock)
+    )
     frame = pd.read_csv(summary_path)
     checks: list[dict[str, object]] = []
 
@@ -76,32 +80,77 @@ def main() -> int:
 
     gated = frame[frame["method"].eq("gated")]
     contaminated = gated[gated["scenario"].astype(str).str.startswith("ood_")]
+
+    def _strict_series(df: pd.DataFrame, column: str) -> tuple[pd.Series | None, str | None]:
+        if df.empty:
+            return None, f"no rows available to verify {column}"
+        if column not in df.columns:
+            return None, f"missing required column {column}"
+        series = pd.to_numeric(df[column], errors="coerce")
+        if series.isna().any():
+            return None, f"column {column} contains missing or non-numeric values"
+        return series, None
+
     max_ood_updates = int(lock["acceptance"]["max_ood_updates"])
-    check(
-        "gated_ood_updates",
-        int(contaminated["updated_ood_count"].fillna(0).max()) <= max_ood_updates,
-        f"max updated_ood_count={int(contaminated['updated_ood_count'].fillna(0).max())}",
-    )
+    ood_updates_series, ood_updates_err = _strict_series(contaminated, "updated_ood_count")
+    if ood_updates_err is not None or ood_updates_series is None:
+        check("gated_ood_updates", False, ood_updates_err or "missing updated_ood_count")
+    else:
+        observed_updates = int(ood_updates_series.max())
+        check(
+            "gated_ood_updates",
+            observed_updates <= max_ood_updates,
+            f"max updated_ood_count={observed_updates}",
+        )
+
     max_ood_admissions = int(lock["acceptance"]["max_ood_admissions"])
-    check(
-        "gated_ood_admissions",
-        int(contaminated["accepted_ood_count"].fillna(0).max()) <= max_ood_admissions,
-        f"max accepted_ood_count={int(contaminated['accepted_ood_count'].fillna(0).max())}",
-    )
+    ood_adm_series, ood_adm_err = _strict_series(contaminated, "accepted_ood_count")
+    if ood_adm_err is not None or ood_adm_series is None:
+        check("gated_ood_admissions", False, ood_adm_err or "missing accepted_ood_count")
+    else:
+        observed_admissions = int(ood_adm_series.max())
+        check(
+            "gated_ood_admissions",
+            observed_admissions <= max_ood_admissions,
+            f"max accepted_ood_count={observed_admissions}",
+        )
+
     max_ood_cache = float(lock["acceptance"]["max_ood_cache_occupancy"])
     cache_column = "ood_cache_occupancy"
-    observed_cache = float(contaminated[cache_column].fillna(0.0).max()) if cache_column in contaminated else 0.0
-    check(
-        "gated_ood_cache",
-        observed_cache <= max_ood_cache,
-        f"max {cache_column}={observed_cache:.8f}, bound={max_ood_cache:.8f}",
-    )
+    ood_cache_series, ood_cache_err = _strict_series(contaminated, cache_column)
+    if ood_cache_err is not None or ood_cache_series is None:
+        check("gated_ood_cache", False, ood_cache_err or f"missing {cache_column}")
+    else:
+        observed_cache = float(ood_cache_series.max())
+        check(
+            "gated_ood_cache",
+            observed_cache <= max_ood_cache,
+            f"max {cache_column}={observed_cache:.8f}, bound={max_ood_cache:.8f}",
+        )
+
     min_change = float(lock["acceptance"]["min_known_prediction_change_rate"])
-    changed_rows = int((gated["known_prediction_change_rate"].fillna(0.0) >= min_change).sum())
-    check("gated_prediction_changes", changed_rows > 0, f"{changed_rows} gated rows meet the minimum change rate")
+    change_series, change_err = _strict_series(gated, "known_prediction_change_rate")
+    if change_err is not None or change_series is None:
+        check("gated_prediction_changes", False, change_err or "missing known_prediction_change_rate")
+    else:
+        changed_rows = int((change_series >= min_change).sum())
+        check(
+            "gated_prediction_changes",
+            changed_rows > 0,
+            f"{changed_rows} gated rows meet the minimum change rate",
+        )
+
     max_drift = float(lock["acceptance"]["max_prototype_drift"])
-    observed_drift = float(gated["final_prototype_drift"].fillna(0.0).max())
-    check("gated_drift_bound", observed_drift <= max_drift, f"max drift={observed_drift:.8f}, bound={max_drift:.8f}")
+    drift_series, drift_err = _strict_series(gated, "final_prototype_drift")
+    if drift_err is not None or drift_series is None:
+        check("gated_drift_bound", False, drift_err or "missing final_prototype_drift")
+    else:
+        observed_drift = float(drift_series.max())
+        check(
+            "gated_drift_bound",
+            observed_drift <= max_drift,
+            f"max drift={observed_drift:.8f}, bound={max_drift:.8f}",
+        )
 
     clean_receipts = []
     for path in summary_path.parent.rglob("receipt.json"):
@@ -128,19 +177,43 @@ def main() -> int:
     interval_failures: list[str] = []
     if interval_path.exists():
         intervals = pd.read_csv(interval_path)
-        required = {"bootstrap_method", "estimand", "within_block_unit", "multiplicity_method", "holm_adjusted_p_value"}
+        required = {
+            "bootstrap_method",
+            "estimand",
+            "within_block_unit",
+            "multiplicity_method",
+            "p_value",
+            "holm_adjusted_p_value",
+        }
         interval_failures.extend(f"missing interval column {field}" for field in required - set(intervals.columns))
         if not interval_failures:
             known = intervals[intervals["comparison"].eq("tda_minus_gated")]
-            if set(known["multiplicity_method"].dropna()) != {lock["multiplicity"]["method"]}:
+            if known.empty:
+                interval_failures.append("no tda_minus_gated rows found in paired intervals")
+            elif known["multiplicity_method"].isna().any():
+                interval_failures.append("known intervals contain missing multiplicity_method")
+            elif set(known["multiplicity_method"].astype(str)) != {lock["multiplicity"]["method"]}:
                 interval_failures.append("known intervals do not declare Holm correction")
+            if not known.empty:
+                p_vals = pd.to_numeric(known["p_value"], errors="coerce")
+                holm_vals = pd.to_numeric(known["holm_adjusted_p_value"], errors="coerce")
+                if p_vals.isna().any() or not (p_vals > 0.0).all():
+                    interval_failures.append("known intervals contain invalid or non-positive p_value")
+                if holm_vals.isna().any() or not (holm_vals > 0.0).all():
+                    interval_failures.append("known intervals contain invalid or non-positive holm_adjusted_p_value")
     else:
         interval_failures.append(f"missing {interval_path}")
     check("interval_protocol", not interval_failures, "; ".join(interval_failures) or "hierarchical and Holm metadata present")
 
     try:
         heldout_lock = loaded_yaml(heldout_path)
-        verify_heldout_lock(heldout_lock, root=root, parent_lock=lock, parent_lock_path=lock_path)
+        verify_heldout_lock(
+            heldout_lock,
+            root=root,
+            parent_lock=lock,
+            parent_lock_path=lock_path,
+            config_path=config_path,
+        )
         check("heldout_lock", True, "held-out lock is prepared and tied to the current development lock")
     except (OSError, TypeError, ValueError) as error:
         check("heldout_lock", False, str(error))

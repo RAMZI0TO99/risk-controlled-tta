@@ -226,13 +226,17 @@ def evaluate_gated_stream(
             ood_score=ood_score,
             shift_threshold=shift_threshold,
         )
-        adapted_logits = state.logits(feature.unsqueeze(0), logit_scale)
-        adapted_probability = torch.softmax(adapted_logits, dim=-1).squeeze(0).numpy()
-        adapted_prediction = int(adapted_probability.argmax())
+        has_updates = int(state.update_counts.sum().item()) > 0
+        use_adapted_inference = bool(decision.ood_score <= calibrated.ood_threshold)
+        if use_adapted_inference and has_updates:
+            adapted_logits = state.logits(feature.unsqueeze(0), logit_scale)
+            emitted_probability = torch.softmax(adapted_logits, dim=-1).squeeze(0).numpy()
+        else:
+            emitted_probability = base_probability
+        emitted_prediction = int(emitted_probability.argmax())
         base_prediction = int(base_predictions[index])
         effective_adapt = decision.adapt and enable_updates
-        use_adapted_inference = decision.ood_score <= calibrated.ood_threshold
-        probabilities.append(adapted_probability if use_adapted_inference else base_probability)
+        probabilities.append(emitted_probability)
         update = state.update(
             feature,
             base_prediction,
@@ -244,7 +248,7 @@ def evaluate_gated_stream(
             {
                 "adapt": effective_adapt,
                 "inference_adapted": use_adapted_inference,
-                "prediction_change": adapted_prediction != base_prediction,
+                "prediction_change": emitted_prediction != base_prediction,
                 "predicted_class": base_prediction,
                 "reason": decision.reason,
                 "shift_score": decision.shift_score,

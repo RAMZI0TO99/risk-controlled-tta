@@ -97,7 +97,13 @@ def main() -> int:
     lock = loaded_yaml(lock_path)
     parent_lock = loaded_yaml(parent_path)
     verify_lock_provenance(parent_lock, root=root, config_path=config_path)
-    verify_heldout_lock(lock, root=root, parent_lock=parent_lock, parent_lock_path=parent_path)
+    verify_heldout_lock(
+        lock,
+        root=root,
+        parent_lock=parent_lock,
+        parent_lock_path=parent_path,
+        config_path=config_path,
+    )
     lock_hash = heldout_lock_hash(lock)
 
     output = args.output if args.output.is_absolute() else root / args.output
@@ -167,18 +173,19 @@ def main() -> int:
             text_features,
             batch_size=args.batch_size,
             chunk_size=args.chunk_size,
-            compute_agreement=False,
+            compute_agreement=True,
         )
         indices = np.arange(len(cifar_info.labels), dtype=np.int64)
 
     npz_hash = save_npz_with_hash(output, result)
     metadata = {
-        "schema_version": 1,
+        "schema_version": 2,
         "dataset": "eurosat" if args.pool != "ood" else "cifar10",
         "pool": args.pool,
         "corruption": args.corruption,
         "seed": args.seed,
         "severity": args.severity if args.pool == "corruption" else None,
+        "compute_agreement": True,
         "batch_size": args.batch_size,
         "chunk_size": args.chunk_size,
         "heldout_lock_sha256": lock_hash,

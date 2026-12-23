@@ -37,8 +37,8 @@ def prepare_dataset(
 ) -> tuple:
     root = config["project"]["data_root"]
     if dataset_name == "oxford_iiit_pet":
-        source_info = load_dataset(dataset_name, root, clip.preprocess, "trainval")
-        target_info = load_dataset(dataset_name, root, clip.preprocess, "test")
+        source_info = load_dataset(dataset_name, root, clip.preprocess, "trainval", download=False)
+        target_info = load_dataset(dataset_name, root, clip.preprocess, "test", download=False)
         source_indices = np.arange(len(source_info.labels), dtype=np.int64)
         target_indices = np.arange(len(target_info.labels), dtype=np.int64)
         return (
@@ -49,7 +49,7 @@ def prepare_dataset(
             np.asarray(target_info.labels, dtype=np.int64),
             source_info.class_names,
         )
-    info = load_dataset(dataset_name, root, clip.preprocess)
+    info = load_dataset(dataset_name, root, clip.preprocess, download=False)
     source_indices, target_indices, _, _ = get_or_create_stratified_split(
         manifest_dir / f"{dataset_name}_split.json",
         dataset=dataset_name,
@@ -123,7 +123,7 @@ def main() -> int:
                 device=config["model"]["device"],
                 precision=config["model"]["precision"],
                 force_quick_gelu=config["model"]["force_quick_gelu"],
-                cache_dir="D:/Aenv/pro 4/.cache/open_clip",
+                cache_dir=root / ".cache" / "open_clip",
             )
             source_dataset, source_indices, target_dataset, target_indices, target_labels, class_names = (
                 prepare_dataset(dataset_name, clip, config, split_seed, manifest_dir)

@@ -32,7 +32,8 @@ def main() -> int:
     args = parse_args()
     config = load_config(args.config)
     seed = config["project"]["seed"] if args.seed is None else args.seed
-    cache_dir = Path("D:/Aenv/pro 4/.cache/open_clip")
+    root = Path(__file__).parents[1]
+    cache_dir = root / ".cache" / "open_clip"
     clip = FrozenCLIP.load(
         model_name=config["model"]["name"],
         pretrained=config["model"]["pretrained"],

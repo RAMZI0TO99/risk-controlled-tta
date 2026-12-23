@@ -132,8 +132,16 @@ class PrototypeState:
         return {"updated": True, "drift": self.drift(pseudo_label)}
 
     def drift(self, class_index: int | None = None) -> float:
-        current = self.visual_current if class_index is None else self.visual_current[class_index]
-        base = self.visual_base if class_index is None else self.visual_base[class_index]
+        if class_index is None:
+            if int(self.update_counts.sum().item()) == 0:
+                return 0.0
+            current = self.visual_current
+            base = self.visual_base
+        else:
+            if int(self.update_counts[class_index].item()) == 0:
+                return 0.0
+            current = self.visual_current[class_index]
+            base = self.visual_base[class_index]
         cosine = (current * base).sum(dim=-1).clamp(-1.0, 1.0)
         return float((1.0 - cosine).mean())
 

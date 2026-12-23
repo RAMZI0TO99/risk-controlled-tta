@@ -60,7 +60,7 @@ def main() -> int:
             device=config["model"]["device"],
             precision=config["model"]["precision"],
             force_quick_gelu=config["model"]["force_quick_gelu"],
-            cache_dir="D:/Aenv/pro 4/.cache/open_clip",
+            cache_dir=root / ".cache" / "open_clip",
         )
         source_dataset, source_indices, target_dataset, target_indices, class_names, target_labels = (
             prepare_dataset("eurosat", clip, config, int(config["datasets"]["split_seed"]), manifest_dir)

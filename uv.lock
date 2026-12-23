@@ -745,7 +745,7 @@ wheels = [
 
 [[package]]
 name = "risk-controlled-tta"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "huggingface-hub" },
@@ -753,6 +753,7 @@ dependencies = [
     { name = "numpy" },
     { name = "open-clip-torch" },
     { name = "pandas" },
+    { name = "pillow" },
     { name = "pyyaml" },
     { name = "scikit-learn" },
     { name = "scipy" },
@@ -776,6 +777,7 @@ requires-dist = [
     { name = "numpy", specifier = ">=2.0" },
     { name = "open-clip-torch", specifier = "==4.3.0" },
     { name = "pandas", specifier = ">=2.2" },
+    { name = "pillow", specifier = ">=11.0" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "scikit-learn", specifier = ">=1.5" },
     { name = "scipy", specifier = ">=1.13" },

@@ -1,4 +1,4 @@
-version: 1
+version: 2
 status: prepared
 evaluation_phase: held_out
 parent_lock: configs/evaluation_lock.yaml
@@ -80,7 +80,7 @@ multiplicity:
 provenance:
   schema_version: 1
   parent_lock_path: configs/evaluation_lock.yaml
-  parent_lock_sha256: b22db49925ca5ef583a0f32fe228b763fea7a9d481da53f4360e9b212d874a8e
+  parent_lock_sha256: 6be55e736b1a8f037b62bed0e8c76ba6815f1ceb1743009eb4a0fcc7e3efb828
   config_path: configs/pilot.yaml
   config_sha256: fe5bcea279bb4e19a6498c99f53bba002f47fd644b81f279a0aec128331fb3ec
   code_files:
@@ -99,8 +99,9 @@ provenance:
   - scripts/accept_heldout.py
   - scripts/run_heldout.py
   - scripts/encode_heldout_pool.py
-  code_sha256: 1338a1592ba56b450d4f5cec277cd02c4fb1812021cde40f882545904ebb8e00
+  - src/rctta/adaptation.py
+  code_sha256: beebffe937d403f5f7e4ee6fb9618b86614d2b4709641f79af52f646314062c1
   artifacts:
     configs/splits/eurosat_heldout_split.json: 75a58685841e108652072e15940f222348cb2d29ca690ef7d1c7a7d951c6ec38
     data/raw/cifar10/cifar-10-python.tar.gz: 6d958be074577803d12ecdefd02955f39262c83c16fe9348329d7fe0b5c001ce
-  lock_sha256: d5718181a71f95a01401e688cf127a8058cfd6877f204fd5439b651df5bc5ed6
+  lock_sha256: ae50615446d36f291498235383fd392b40f8c43fc03c72837eb058333777207c

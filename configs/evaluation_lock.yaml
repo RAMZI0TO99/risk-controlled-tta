@@ -1,6 +1,6 @@
-version: 1
+version: 2
 status: locked
-locked_on: '2026-12-19'
+locked_on: '2026-12-23'
 datasets:
 - oxford_iiit_pet
 - eurosat
@@ -85,7 +85,9 @@ provenance:
   - scripts/run_final_dev_gate.py
   - scripts/encode_pool_cache.py
   - scripts/prepare_pool_cache.py
-  code_sha256: 2c9afe4f6096652591480858a4e78e991a6845f117cc38dfe2f67539daf47bce
+  - src/rctta/adaptation.py
+  - src/rctta/metrics.py
+  code_sha256: 7b16ab54f5cc9ed75c3a6c40266ff6552a92499b64632314049afa34f5cefb71
   split_manifests:
     configs/splits/eurosat_split.json: 59bc6c3e0917cca262a7aab704a08b8a53fe3f8f92b6edc5677443a4c0661fb9
     configs/splits/oxford_iiit_pet_split.json: 7d88ff25739f7eca01ca320123fa1420763e6b8e9c9ff171b136c3728bb61470
@@ -128,7 +130,7 @@ provenance:
     scikit_learn: 1.10.0
     torch: 2.7.0+cu128
     open_clip: 4.3.0
-  lock_sha256: b22db49925ca5ef583a0f32fe228b763fea7a9d481da53f4360e9b212d874a8e
+  lock_sha256: 6be55e736b1a8f037b62bed0e8c76ba6815f1ceb1743009eb4a0fcc7e3efb828
   artifacts:
     ? .cache/open_clip/models--timm--vit_base_patch16_clip_224.openai/snapshots/977e3dd0ec55ab8da155f2fbeb6b5f54948b6e3d/open_clip_model.safetensors
     : 4b8699299b1e8997753c64b052ba32031449d5d853f55a039148560ee02b820f
