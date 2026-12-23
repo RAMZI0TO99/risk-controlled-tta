@@ -1,4 +1,4 @@
-# Clean-room reproduction of v0.1.0-final
+# Clean-room reproduction of v0.1.1-final
 
 This guide verifies the published release from a fresh checkout and a fresh
 Python environment. It reproduces the packaged evidence and its fail-closed
@@ -21,8 +21,8 @@ can run on CPU.
 | Item | Value |
 |---|---|
 | Repository | `https://github.com/RAMZI0TO99/risk-controlled-tta.git` |
-| Tag | `v0.1.0-final` |
-| Source commit | `7a8b4348f1009c4e8ea8ade1c35d3fa3367725ed` |
+| Tag | `v0.1.1-final` |
+| Source commit | `36584de2c1bd90bfc6fee1dd7646fb527509f254` |
 | Release archive | `final_results_scale4_2026-12-23.zip` |
 | Archive SHA-256 | `ecf6f0a32a97a60c1dd5d658fedb3aeed0803b29f0b13505b0ce212295a677ef` |
 | Archive size | `213148518` bytes |
@@ -43,13 +43,13 @@ New-Item -ItemType Directory -Force -Path $work | Out-Null
 
 $env:GIT_LFS_SKIP_SMUDGE = '1'
 git -c core.autocrlf=false clone `
-  --branch v0.1.0-final `
+  --branch v0.1.1-final `
   --depth 1 `
   https://github.com/RAMZI0TO99/risk-controlled-tta.git `
   (Join-Path $work 'source')
 
 $source = Join-Path $work 'source'
-if ((git -C $source rev-parse HEAD) -ne '7a8b4348f1009c4e8ea8ade1c35d3fa3367725ed') {
+if ((git -C $source rev-parse HEAD) -ne '36584de2c1bd90bfc6fee1dd7646fb527509f254') {
     throw 'The checkout is not the released source commit.'
 }
 ```
@@ -63,7 +63,7 @@ step downloads the public release asset directly.
 ```powershell
 $zip = Join-Path $work 'final_results_scale4_2026-12-23.zip'
 Invoke-WebRequest `
-  -Uri 'https://github.com/RAMZI0TO99/risk-controlled-tta/releases/download/v0.1.0-final/final_results_scale4_2026-12-23.zip' `
+  -Uri 'https://github.com/RAMZI0TO99/risk-controlled-tta/releases/download/v0.1.1-final/final_results_scale4_2026-12-23.zip' `
   -OutFile $zip
 
 $actualZipHash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
@@ -152,17 +152,20 @@ The expected archive size is 170,498,071 bytes and the expected SHA-256 is
 If the official endpoint is unavailable from the current network, obtain the
 same official archive through an approved mirror and keep the hash check.
 
-## 6. Reconstruct the recorded Windows split bytes
+## 6. Verify the protocol line-ending attributes
 
-The released lock records the generated EuroSAT held-out split as it existed in
-the original Windows workspace, with CRLF bytes. Git stores that file with LF.
-Convert only that generated artifact after cloning so the lock can validate its
-recorded byte hash.
+The patched release pins protocol source files to LF and generated lock and
+manifest files to CRLF through `.gitattributes`. The checkout now reconstructs
+the recorded bytes without a manual conversion step.
 
 ```powershell
-Set-Location $source
-python -c "from pathlib import Path; p=Path(r'configs/splits/eurosat_heldout_split.json'); b=p.read_bytes().replace(b'\r\n',b'\n').replace(b'\n',b'\r\n'); p.write_bytes(b)"
+git -C $source check-attr eol -- configs/splits/eurosat_heldout_split.json
+git -C $source check-attr eol -- src/rctta/provenance.py
+git -C $source ls-files --eol configs/splits/eurosat_heldout_split.json src/rctta/provenance.py
 ```
+
+Expected attributes are `crlf` for the split manifest and `lf` for the source
+file.
 
 ## 7. Run tests and lint from the tagged source
 
@@ -239,11 +242,11 @@ produced the following results.
 
 | Check | Result |
 |---|---|
-| Published tag | `7a8b4348f1009c4e8ea8ade1c35d3fa3367725ed` |
+| Published tag | `36584de2c1bd90bfc6fee1dd7646fb527509f254` |
 | Archive download | HTTP 200, 213,148,518 bytes |
 | Archive SHA-256 | Matches `ecf6f0a32a97a60c1dd5d658fedb3aeed0803b29f0b13505b0ce212295a677ef` |
 | Package manifest | 933 files and 934 archive entries, all hashes match |
-| Tagged source tests | 23 passed after supplying the locked external artifact and recorded split bytes |
+| Tagged source tests | 23 passed after supplying the locked external artifact, with no manual line-ending conversion |
 | Tagged source Ruff | Passed |
 | Receipt audit | Passed, 320 of 320 receipts, zero findings |
 | Final development gate | Passed all 12 checks |
@@ -251,10 +254,9 @@ produced the following results.
 
 ## Limitations
 
-1. The v0.1.0-final lock hashes raw file bytes. The generated held-out split
-   was recorded with CRLF while Git stores it with LF, so the exact conversion
-   step above is required for a fresh source checkout on Windows. This is a
-   known release reproducibility limitation.
+1. The earlier v0.1.0-final tag required a manual line-ending conversion on a
+   fresh Windows checkout. v0.1.1-final fixes that issue with explicit
+   `.gitattributes` rules while preserving the recorded protocol hashes.
 2. Raw datasets and model weights are external. The release package contains
    their required hashes and paths, but it does not redistribute those files.
 3. The clean-room procedure audits the immutable receipts and gates. It does
@@ -262,6 +264,6 @@ produced the following results.
 4. The change-or-safe-rejection held-out policy was added after diagnosing the
    earlier held-out run. It is documented as a protocol repair, not as a
    preregistered confirmation.
-5. The release is immutable. README and reproduction-guide updates made after
-   the release commit live on the repository default branch and do not change
-   the v0.1.0-final archive.
+5. The patched release reuses the byte-identical verified results archive from
+   v0.1.0-final. Its archive SHA-256 remains
+   `ecf6f0a32a97a60c1dd5d658fedb3aeed0803b29f0b13505b0ce212295a677ef`.

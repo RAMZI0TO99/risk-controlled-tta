@@ -7,9 +7,9 @@ gates, and receipt-level provenance.
 
 ## Final release
 
-The frozen release is [v0.1.0-final](https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.1.0-final).
+The frozen release is [v0.1.1-final](https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.1.1-final).
 
-- **Source commit** `7a8b4348f1009c4e8ea8ade1c35d3fa3367725ed`
+- **Source commit** `36584de2c1bd90bfc6fee1dd7646fb527509f254`
 - **Selected setting** `visual_residual_scale=4.0`
 - **Protocol lock** `configs/final_protocol_lock.yaml`
 - **Protocol lock file SHA-256** `d84f7174e881d98ec4ceaad2e0157e9694e28a7222991c49798172f1debfbd4f`
