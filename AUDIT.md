@@ -1,8 +1,128 @@
 # Receipt and protocol audit
 
-Updated 2026-12-23.
+Updated 2026-12-23 (`v0.2.0-final`).
 
-## Verdict
+## Current verdict (`v0.2.0-final`)
+
+All `v0.2.0` protocol, telemetry, provenance, statistical, and licensing repairs
+are implemented on clean commit `d027a3b70687c217f55a6db780fa92e8f6f0b576`
+(`git_dirty: false`) and fully regenerated across all 5 development seeds and
+all 5 held-out seeds on an RTX 4080 GPU:
+
+- **Development matrix (`results/stress_matrix/final_v0.2.0_scale4_dev`)**: 320
+  receipts, 120 paired hierarchical bootstrap intervals with Davison-Hinkley
+  finite-sample p-values (`min p = 0.000100 > 0`), `audit_receipts.py` **pass**
+  (12/12 checks, 0 findings), and `run_final_dev_gate.py` **pass** (12/12
+  checks, `final_v0.2.0_scale4_dev_gate.json` SHA-256
+  `de9daddf11aac8bfb607114faad913f7802888096718fbe2772edd031d39683a`, **36**
+  pytest tests pass in the full repo / unpacked package and **35 passed, 1
+  skipped** in source-only checkouts, Ruff pass).
+- **Scale-4 vs scale-20 comparison (`results/dev_matrix/v0.2.0_scale4_vs_scale20_comparison.md`)**:
+  320 matched keys, 0 scenario-manifest mismatches, `0.0` max absolute TDA
+  primary metric delta. Scale 4 improves EuroSAT corruption accuracy/ECE/Brier
+  (low-light ECE `-0.0279`, Brier `-0.0171`) and Pet accuracy/Brier across all
+  scenarios, with modest ECE tradeoffs (`+0.0020` to `+0.0074`) and slightly
+  lower EuroSAT clean/OOD accuracy (`-0.0021` to `-0.0038`) recorded in
+  `configs/final_protocol_lock.yaml`.
+- **Held-out matrix (`results/heldout_matrix/heldout_ae50615446d3`)**: 80 of 80
+  receipts freshly generated from 23 lock-bound pools with `compute_agreement:
+  true` (including CIFAR-10 OOD pool, mean agreement `0.8885`), 48 paired
+  hierarchical non-inferiority Holm intervals across 16 families (`max Holm
+  adjusted p = 0.00015 <= 0.05`), and `accept_heldout.py` **pass** (0
+  failures).
+- **Independent deep integrity audit (`scripts/verify_release_integrity.py`)**:
+  The 3 locked gate scripts (`audit_receipts.py`, `run_final_dev_gate.py`,
+  `accept_heldout.py`) remain frozen at `d027a3b7` so both v2 locks stay
+  untouched, while `scripts/verify_release_integrity.py` closes their edge-case
+  checks in `v0.2.0-final` by independently recomputing all metrics and all 48
+  held-out non-inferiority Holm intervals directly from `observations.npz`,
+  verifying all 30 dev and 15 held-out unique OOD selection manifests (`45`
+  unique manifests total, verified across `120` dev and `30` held-out OOD
+  receipts) against split and CIFAR-10 tar.gz test-batch label hashes and
+  `observations.npz` OOD IDs, and enforcing lock path containment. To avoid a
+  circular self-digest, the packaged pre-lock report snapshot
+  `results/dev_matrix/v0.2.0_deep_integrity_audit.{json,md}` (JSON SHA-256
+  `7b1db26dd737626fdb9f5a96404cb88bf3e344de0b9411ee4f99d87cb62d38f5`) records
+  `"verify_final_lock": false` and is hashed inside
+  `configs/final_protocol_lock.yaml`; post-lock verification
+  (`scripts/verify_release_integrity.py --verify-final-lock` in `REPRODUCE.md`
+  Step 6d and `pytest`'s
+  `test_full_release_deep_integrity_passes_when_results_present`) runs with
+  `"verify_final_lock": true` and validates `configs/final_protocol_lock.yaml`
+  and all 34 listed artifacts with 0 failures.
+- **Held-out statistical scope qualifications (H1/M4)**:
+  - **Active vs zero-update safe-rejection families**: 10 of 16 families (50
+    receipts) actively adapt, whereas 6 of 16 families (30 receipts: `blur_s5`,
+    `jpeg_s5`, `noise_s5` × random/dirichlet) are zero-update safe-rejection
+    streams (`mean_difference = 0.0`, CI `[0.0, 0.0]`) that trivially hit the
+    `1/20001` -> Holm `3/20001 = 0.00015` floor.
+  - **Observed active-family delta ranges vs frozen CLIP**: Across the 10
+    actively adapting held-out families, gated-minus-frozen mean differences
+    are `-0.00068` to `-0.00167` in accuracy (all ten 95% CIs `< 0`),
+    `+0.00090` to `+0.01502` in ECE, and `+0.00027` to `+0.01011` in Brier —
+    remaining within the locked non-inferiority margins (`-0.01` accuracy,
+    `+0.02` ECE/Brier) while reflecting bounded risk-control rather than
+    accuracy or calibration gains over frozen CLIP on EuroSAT held-out streams.
+  - **Dirichlet OOD duplication**: Under zero OOD updates, Dirichlet OOD known
+    metrics identically duplicate `clean` and are not statistically independent
+    from `clean`.
+  - **Fixed-pool block sharing**: All 5 seed blocks resample the same fixed
+    13,500-item EuroSAT held-out target pool (`fixed_13500_eurosat_target_pool`)
+    rather than 5 independent target datasets.
+  - **Multiplicity scope and estimator**: Holm correction controls `m = 3`
+    primary metrics within each family (`within_family_m3`, not across all 16
+    families) using an uncentered percentile-bootstrap exceedance floor.
+- **Telemetry, provenance & implementation notes (H2/M1/M2/L2/L7)**:
+  - `git_dirty: false` and consistent `git_revision` (`d027a3b70687c217f55a6db780fa92e8f6f0b576`)
+    across all 400 receipts. Build-host working-copy/`.venv` paths appear
+    **only** in the 3 raw CLI gate-runner invocation JSONs
+    (`results/dev_matrix/final_v0.2.0_scale4_dev_gate.json`,
+    `results/dev_matrix/heldout_v0.2.0_acceptance.json`, and historical
+    `results/dev_matrix/final_scale20_dev_gate.json`), whereas the two
+    `receipt_audit.json` files contain only relative Windows backslash paths
+    (`results\\stress_matrix\\...`), and all 89 tracked files, all 400
+    individual `receipt.json` files, `v0.2.0_deep_integrity_audit.{json,md}`,
+    and `v0.2.0_scale4_vs_scale20_comparison.{json,md}` contain zero host
+    paths.
+  - `0` unemitted counterfactual `prediction_change` events across all 240
+    gated receipts, `0` pre-first-update prediction changes, and exact `0.0`
+    drift and `0.0` prediction-change rate on every zero-update row.
+  - `0` gated OOD updates, `0` gated OOD admissions, and `0` gated OOD cache
+    occupancy; max drift `0.018850` (dev) and `0.003796` (held-out).
+  - `known_inference_adapted_count` records OOD-gate eligibility
+    (`ood_score <= ood_threshold`), whereas adapted logits are emitted only
+    after at least one known update (`has_updates`). OOD inference routing is
+    `0.00%` (Pet dev), `3.54%` mean (EuroSAT dev, `0.00%` OOD prediction
+    change), and `17.64%` mean (EuroSAT held-out CIFAR-10, `<= 0.030%` OOD
+    prediction change) with zero OOD updates or admissions.
+  - `source_calibration.manifest_sha256` records raw split-file SHA-256 in dev
+    receipts (`59bc6c3e...` EuroSAT, `7d88ff25...` Pet) vs canonical split JSON
+    `manifest_sha256` in held-out receipts (`712d1edc...`); both are verified
+    explicitly by `scripts/verify_release_integrity.py`.
+  - Dev (`batch_size=16`, `features_sha256` `19ea6d00...`) vs held-out
+    (`batch_size=64`, `features_sha256` `d6905fd8...`) fp16 encoding shifts
+    calibrated thresholds by `< 3.6e-4` (`confidence_threshold` `0.831772` vs
+    `0.831421`) alongside `features_sha256`.
+  - `configs/heldout_evaluation_lock.yaml` remains frozen at `status: prepared`
+    to preserve its locked canonical `lock_sha256` (`ae506154...`).
+- **Final protocol lock (`configs/final_protocol_lock.yaml`, `version: 2`)**:
+  canonical `lock_sha256` `899d39077e1411120a5357b2094114002a2733d373a06ff335c5b86d1ad0af90`,
+  file SHA-256 `e6e6eb6a38a76eecc98c37a5ae27feb33ed2f7b71581a8735f28b8f0f3aea950`,
+  `post_diagnostic_repair: true`.
+- **Release package**: `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip`
+  (verify exact SHA-256 and byte size via the GitHub Release asset digest and
+  Git LFS pointer).
+- **Historical `v0.1.1-final` traceability**: Tag `v0.1.1-final`
+  (`36584de2c1bd90bfc6fee1dd7646fb527509f254`) and archive
+  `artifacts/final_results_scale4_2026-12-23.zip` (`ecf6f0a3...`) remain
+  untouched with a published release erratum and are superseded by `v0.2.0-final`.
+
+> [!NOTE] Historical / Superseded Record
+> The sections below preserve the pre-`v0.2.0` (`v0.1.x` and pre-`v0.1.0`) audit
+> history verbatim for traceability. They are superseded by the `v0.2.0-final`
+> verdict above.
+
+## Verdict (v0.1.x historical)
 
 The versioned development protocol has a completed scale-20 baseline, a
 scale-4 diagnostic run, and a repaired change-or-safe-rejection contract. The

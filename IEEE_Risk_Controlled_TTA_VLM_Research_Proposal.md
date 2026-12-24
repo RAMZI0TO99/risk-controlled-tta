@@ -2,7 +2,7 @@
 
 ## Risk-Controlled Test-Time Adaptation of Vision-Language Models under Non-IID Distribution Shift
 
-**Author:** Ramzi [family name to be confirmed]  
+**Author:** Ramzi Alashmali  
 **Project type:** Pure artificial intelligence research  
 **Target area:** Vision-language learning, test-time adaptation, uncertainty, calibration, and robustness  
 **Primary target:** IEEE Transactions on Artificial Intelligence  

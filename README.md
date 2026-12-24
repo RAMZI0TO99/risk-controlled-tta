@@ -1,95 +1,241 @@
 # Risk-Controlled Test-Time Adaptation
 
 This repository implements a risk-controlled vision-language test-time
-adaptation pilot. The final protocol uses frozen OpenCLIP `ViT-B-16`, source-only
-calibration, fixed dataset splits, random and Dirichlet streams, explicit OOD
-gates, and receipt-level provenance.
+adaptation protocol. The locked evaluation uses frozen OpenCLIP `ViT-B-16`,
+source-only calibration, fixed dataset splits, random and Dirichlet streams,
+explicit OOD update gates, paired hierarchical non-inferiority testing with
+within-family Holm multiplicity control, and receipt-level provenance.
 
-## Final release
+## Final release (`v0.2.0-final`)
 
-The frozen release is [v0.1.1-final](https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.1.1-final).
+The current release target is
+[v0.2.0-final](https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.2.0-final).
+To avoid circular self-references inside packaged files, verify the annotated
+release tag commit via `git rev-parse "v0.2.0-final^{commit}"` and verify the
+release archive digest against the GitHub Release asset SHA-256 and the
+tracked Git LFS pointer at `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip`.
 
-- **Source commit** `36584de2c1bd90bfc6fee1dd7646fb527509f254`
-- **Selected setting** `visual_residual_scale=4.0`
-- **Protocol lock** `configs/final_protocol_lock.yaml`
-- **Protocol lock file SHA-256** `d84f7174e881d98ec4ceaad2e0157e9694e28a7222991c49798172f1debfbd4f`
-- **Canonical protocol lock hash** `3a5247486a0c1706596ae44b1fe8f776c196313eeca899963d2c124996ada1be`
-- **Results archive** `final_results_scale4_2026-12-23.zip`
-- **Archive SHA-256** `ecf6f0a32a97a60c1dd5d658fedb3aeed0803b29f0b13505b0ce212295a677ef`
-- **Archive size** `213,148,518` bytes
-- **Package manifest hash** `7709aea7555b0586687d505dd040560a1f4fc22a3f8b313ce5a6d482707bb6dc`
-- **Stress summary SHA-256** `3a832879e22df8a70fca691fa2bdc24d0d69e2e21e0d4cf6105a9cc7c1246828`
-- **Receipt audit SHA-256** `89cd3b8e0b42dd7612e087de5a54b8938c63a0addd0c581c80fae43fbc126f2f`
-- **Final development gate SHA-256** `3325a19200c86222ec25dab46b94f9951cb48d6a2dc9c98cea2e1dd869a7a89a`
-- **Held-out acceptance SHA-256** `82194147d4bdffe9466b73c2f447dc93a1aef73b08e1188093a8df5a28ed27c0`
+- **Selected setting** `visual_residual_scale=4.0`, `max_logit_delta=1.0`
+- **Receipt-generating source commit** `d027a3b70687c217f55a6db780fa92e8f6f0b576` (`git_dirty: false` in all 400 receipts)
+- **Final protocol lock** `configs/final_protocol_lock.yaml` (`version: 2`)
+- **Final protocol lock file SHA-256** `e6e6eb6a38a76eecc98c37a5ae27feb33ed2f7b71581a8735f28b8f0f3aea950`
+- **Final protocol canonical hash** `899d39077e1411120a5357b2094114002a2733d373a06ff335c5b86d1ad0af90`
+- **Development lock file SHA-256** `64548da3857524611c125f8a5f8a23c27fe2995b65125318cf42adb5b266b657`
+- **Development lock canonical hash** `6be55e736b1a8f037b62bed0e8c76ba6815f1ceb1743009eb4a0fcc7e3efb828`
+- **Held-out lock file SHA-256** `54c2fed48b895bf079a66a5bf10383dab596014341c2021e1ffcb02b3dcccd6f`
+- **Held-out lock canonical hash** `ae50615446d36f291498235383fd392b40f8c43fc03c72837eb058333777207c`
+- **Results archive** `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip` (verify SHA-256 & byte size via the GitHub Release digest and Git LFS pointer)
+- **Development stress summary SHA-256** `7c54f0a0228406c6ed3d10e457f93797c402d53947ca849537636364fc128172`
+- **Development paired intervals SHA-256** `3cec107ec83827a659ca6e35e9b7f94b30a2de2c378ec7e94aba52a16d9fa52d`
+- **Development receipt audit SHA-256** `bce852f028b88b273c435e9f09682f934885c14e5f711dae7586a774fa532556`
+- **Final development gate SHA-256** `de9daddf11aac8bfb607114faad913f7802888096718fbe2772edd031d39683a`
+- **Held-out summary SHA-256** `a491c0b6d94263b694408b0b634b090946bd9e1a1f86ebb55daaf3c8eb9a0930`
+- **Held-out paired intervals SHA-256** `09275382b007ab869fd5e122473d82c0146d215e258aa11cae392dd4cc79849f`
+- **Held-out acceptance SHA-256** `6598738cd4ef0bdac6a257c165212386bdaef669234923860c1b659f10bc3152`
+- **Deep integrity audit JSON SHA-256** `7b1db26dd737626fdb9f5a96404cb88bf3e344de0b9411ee4f99d87cb62d38f5`
+- **Scale-4 vs scale-20 comparison SHA-256** `ac94d692e33a33b3b3f979ddba8f5781526dc0a8d8464477a96c3c3f77f610f7`
 
-The release contains the locked source, configuration, receipts, paired
-intervals, audits, and results. The archive has 933 manifest files and 934
-file entries including the manifest itself.
+The release archive contains the locked source, license, `.gitattributes`,
+documentation, configuration locks, split/selection manifests, all 320
+development receipts, all 80 held-out receipts, paired intervals, audits,
+gates, deep integrity audit report, and `PACKAGE_MANIFEST.json`.
 
-## Verified results
+## Verified results (`v0.2.0-final`)
 
-- The final development matrix contains 320 receipts and 120 paired interval
-  records.
-- The receipt audit passes with zero findings.
-- The final development gate passes all 12 checks.
-- Held-out acceptance passes 80 of 80 receipts.
-- OOD updates, admissions, and cache occupancy are zero for the gated method.
-- The clean-room package replay passes 23 pytest tests and Ruff.
+- The regenerated development matrix (`results/stress_matrix/final_v0.2.0_scale4_dev`)
+  contains 320 receipts and 120 paired hierarchical bootstrap interval records
+  with Davison-Hinkley finite-sample p-values (`min p = 0.000100 > 0`).
+- `scripts/audit_receipts.py` passes all 12 checks with zero findings
+  (`git_dirty: false`, single commit `d027a3b70687c217f55a6db780fa92e8f6f0b576`).
+- `scripts/run_final_dev_gate.py` passes all 12 checks.
+- Held-out evaluation (`results/heldout_matrix/heldout_ae50615446d3`) passes 80
+  of 80 receipts under `scripts/accept_heldout.py` (0 failures), with 48
+  paired hierarchical non-inferiority intervals across 16
+  `(dataset, scenario, stream_order)` families (`max Holm-adjusted p = 0.00015 <= 0.05`;
+  see statistical scope qualifications below).
+- Independent deep verification (`scripts/verify_release_integrity.py`) passes
+  all 3 sub-audits with 0 failures: the packaged pre-lock report snapshot
+  `results/dev_matrix/v0.2.0_deep_integrity_audit.{json,md}` runs with
+  `"verify_final_lock": false` so it can be hashed inside
+  `configs/final_protocol_lock.yaml` without a circular self-digest, while
+  post-lock verification (`scripts/verify_release_integrity.py --verify-final-lock`
+  in `REPRODUCE.md` Step 6d and `pytest`'s
+  `test_full_release_deep_integrity_passes_when_results_present`) runs with
+  `"verify_final_lock": true` and validates `configs/final_protocol_lock.yaml`
+  plus all 34 listed artifacts with 0 failures. Together they verify lock/path
+  containment, direct metric and 48-interval non-inferiority Holm recomputation
+  from `observations.npz`, all 30 dev and 15 held-out unique OOD selection
+  manifests (`45` unique manifests total, verified across `120` dev and `30`
+  held-out OOD receipts) against split/CIFAR-10 label hashes, and H2/L7
+  telemetry across all 400 receipts.
+- Emitted-only `prediction_change` telemetry records zero unemitted
+  counterfactual prediction changes across all 240 gated receipts (160 dev + 80
+  held-out), zero pre-first-update prediction changes, and exact `0.0` drift
+  and `0.0` prediction change on every zero-update receipt.
+- CIFAR-10 held-out OOD pools are encoded with `compute_agreement: true`
+  (mean agreement `0.8885`), while OOD updates, OOD admissions, and OOD cache
+  occupancy remain strictly zero for the gated method in every receipt.
+- The test suite passes **36 pytest tests** in the full repository / unpacked
+  release package (**35 passed, 1 skipped** in a source-only Git checkout where
+  `results/` is absent), and Ruff passes cleanly.
 
-The primary evidence paths are
+Primary evidence paths:
 
-- `results/stress_matrix/final_scale4_repaired_protocol_v1/summary.csv`
-- `results/stress_matrix/final_scale4_repaired_protocol_v1/receipt_audit.json`
-- `results/dev_matrix/final_scale4_repaired_protocol_gate.json`
-- `results/dev_matrix/heldout_acceptance_change_or_safe_reject.json`
+- `results/stress_matrix/final_v0.2.0_scale4_dev/summary.csv`
+- `results/stress_matrix/final_v0.2.0_scale4_dev/paired_intervals.csv`
+- `results/stress_matrix/final_v0.2.0_scale4_dev/receipt_audit.json`
+- `results/dev_matrix/final_v0.2.0_scale4_dev_gate.json`
+- `results/dev_matrix/v0.2.0_scale4_vs_scale20_comparison.md`
+- `results/heldout_matrix/heldout_ae50615446d3/summary.csv`
+- `results/heldout_matrix/heldout_ae50615446d3/paired_intervals.csv`
+- `results/dev_matrix/heldout_v0.2.0_acceptance.json`
+- `results/dev_matrix/v0.2.0_deep_integrity_audit.json`
 
-The held-out repair uses the explicit change-or-safe-rejection policy. Severe
-corruption cases may take the safe-rejection branch. That policy was introduced
-after diagnosing the earlier held-out run and is not a preregistered
-confirmation.
+### Scale-4 vs scale-20 development tradeoffs
+
+Relative to the historical scale-20 baseline (`final_scale20_dev_v4`, 320
+matched rows, 0 manifest mismatches, `0.0` max absolute TDA primary delta):
+
+- **EuroSAT corruptions**: scale 4 improves accuracy, ECE, and Brier on blur,
+  JPEG, and low-light (low-light accuracy `+0.0098`, ECE `-0.0279`, Brier
+  `-0.0171`; JPEG accuracy `+0.0081`, ECE `-0.0193`, Brier `-0.0084`); noise
+  is zero-update in both settings (`0.0000` delta).
+- **EuroSAT clean & OOD**: scale 4 trades slightly lower accuracy (`-0.0021` to
+  `-0.0038`) and higher ECE (`+0.0060` to `+0.0074`) for better Brier
+  (`-0.0029` to `-0.0036`).
+- **Oxford-IIIT Pet (all 8 scenarios)**: scale 4 improves accuracy (`+0.0017`
+  to `+0.0061`) and Brier (`-0.0011` to `-0.0071`) while ECE is slightly higher
+  (`+0.0020` to `+0.0065`).
+- Both settings keep gated OOD updates, admissions, and cache occupancy at zero
+  and max prototype drift at `0.018850 <= 0.02`.
+
+### Post-diagnostic held-out policy and statistical scope
+
+Held-out acceptance uses the explicit `change_or_safe_rejection` policy
+(`post_diagnostic_repair: true`). Because this rule was introduced after
+diagnosing the earlier held-out run, it is documented as a post-diagnostic
+protocol repair rather than a preregistered confirmation. Four statistical
+qualifications apply to the held-out non-inferiority result (`max Holm p = 0.00015`):
+
+1. **Active vs zero-update safe-rejection families**: 10 of the 16 families (50
+   receipts: `clean`, `low_light_s5`, `ood_05`, `ood_10`, `ood_20` across
+   random/dirichlet) actively adapt, whereas 6 of the 16 families (30 receipts:
+   `blur_s5`, `jpeg_s5`, `noise_s5` across random/dirichlet) are zero-update
+   safe-rejection streams (`mean_difference = 0.0`, CI `[0.0, 0.0]`) that
+   trivially attain the `1/20001` -> Holm `3/20001 = 0.00015` finite-sample
+   exceedance floor.
+2. **Dirichlet OOD duplication**: Because gated OOD updates are strictly zero,
+   Dirichlet OOD streams (`ood_05`, `ood_10`, `ood_20`) have known-item metrics
+   that identically duplicate `clean` and are not statistically independent from
+   `clean`.
+3. **Fixed-pool block sharing**: All 5 seed blocks resample the same fixed
+   13,500-item EuroSAT held-out target pool (`fixed_13500_eurosat_target_pool`,
+   trajectory resampling across stream seeds) rather than 5 independent target
+   datasets.
+4. **Multiplicity scope and p-value estimator**: Holm adjustment controls
+   `m = 3` primary metrics (`accuracy`, `ece`, `brier`) **within each family**
+   (`within_family_m3`, not across all 16 families), and raw p-values are
+   computed via an uncentered percentile-bootstrap exceedance floor
+   `(exceedances + 1) / (20000 + 1)`.
+5. **Observed active-family effect sizes vs frozen CLIP**: Across the 10
+   actively adapting held-out families, gated-minus-frozen mean differences are
+   `-0.00068` to `-0.00167` in accuracy (all ten 95% CIs `< 0`), `+0.00090` to
+   `+0.01502` in ECE, and `+0.00027` to `+0.01011` in Brier — remaining within
+   the locked non-inferiority margins (`-0.01` accuracy, `+0.02` ECE/Brier)
+   while reflecting bounded risk-control rather than accuracy or calibration
+   gains over frozen CLIP on EuroSAT held-out streams.
+
+### OOD inference routing vs update-admission safety
+
+Prototype updates and inference routing are separated. Across all 400 dev and
+held-out receipts, gated **OOD updates, OOD admissions, and OOD cache occupancy
+are strictly zero**. At inference time, items whose embedding OOD score falls
+at or below the source-calibrated `ood_threshold` are eligible for adapted-head
+routing (`inference_adapted`), and adapted logits are emitted only once at least
+one known update has occurred (`has_updates`):
+
+- Oxford-IIIT Pet dev OOD streams: `0.00%` of OOD items routed to adapted inference (`0.00%` OOD prediction-change rate).
+- EuroSAT dev OOD streams: `3.54%` mean (`4.02%` max) of OOD items routed to adapted inference (`0.00%` OOD prediction-change rate).
+- EuroSAT held-out CIFAR-10 OOD streams: `17.64%` mean (`19.97%` max) of OOD items routed to adapted inference (`0.003%` mean, `0.030%` max OOD prediction-change rate).
+
+## Historical traceability & `v0.1.1-final` erratum
+
+Tag `v0.1.1-final` (`36584de2c1bd90bfc6fee1dd7646fb527509f254`) and its frozen
+archive `artifacts/final_results_scale4_2026-12-23.zip`
+(SHA-256 `ecf6f0a32a97a60c1dd5d658fedb3aeed0803b29f0b13505b0ce212295a677ef`,
+`213,148,518` bytes) remain untouched for historical traceability and carry a
+published release erratum. `v0.2.0-final` supersedes `v0.1.1-final` with
+regenerated receipts, emitted-only `prediction_change` telemetry, exact
+zero-update drift, complete lock `code_files` (`adaptation.py`, `metrics.py`),
+`git_dirty` and relative `config_path` provenance, CIFAR-10 OOD agreement,
+paired hierarchical non-inferiority Holm p-values, independent deep integrity
+verification (`scripts/verify_release_integrity.py`), portable cache paths,
+Pillow dependency pinning, and MIT licensing.
+
+## External datasets and model weights
+
+This repository and its release archives do **not** redistribute raw datasets
+(Oxford-IIIT Pet, EuroSAT, CIFAR-10) or OpenCLIP weights. Their required paths,
+sources, and SHA-256 digests are pinned in `REPRODUCE.md` and in the evaluation
+locks:
+
+- OpenCLIP `ViT-B-16` (`openai`, `timm/vit_base_patch16_clip_224.openai`):
+  SHA-256 `4b8699299b1e8997753c64b052ba32031449d5d853f55a039148560ee02b820f`
+- Official CIFAR-10 Python archive (`cifar-10-python.tar.gz`):
+  SHA-256 `6d958be074577803d12ecdefd02955f39262c83c16fe9348329d7fe0b5c001ce`
 
 ## Reproduction
 
-Run the exact clean-room procedure in [REPRODUCE.md](REPRODUCE.md). It verifies
-the public tag, downloads and hashes the release archive, checks every package
-file, installs the pinned environment, reruns tests and lint, audits all 320
-packaged receipts, reruns the final development gate, and reruns held-out
-acceptance.
-
-The release archive does not contain raw datasets or model weights. Their
-required paths and hashes are recorded in the reproduction guide and in the
-evaluation locks. Full matrix reruns require the external data, the OpenCLIP
-weight, and a CUDA-capable environment. The clean-room audit verifies the
-packaged evidence without rerunning the 320-stream GPU matrix.
+Follow [REPRODUCE.md](REPRODUCE.md) to verify `v0.2.0-final` in a clean-room
+checkout and fresh Python environment. It checks cross-platform line endings
+under both `core.autocrlf=false` and `core.autocrlf=true`, verifies the release
+ZIP against its GitHub Release digest and Git LFS pointer, verifies
+`PACKAGE_MANIFEST.json` and 100% of packaged files with path-containment and
+Zip central-directory safety checks, installs the pinned `uv.lock` environment,
+runs pytest and Ruff, and replays all four verification commands
+(`audit_receipts`, `run_final_dev_gate`, `accept_heldout`, and
+`verify_release_integrity --verify-final-lock`).
 
 ## Project documents
 
-- [REPRODUCE.md](REPRODUCE.md) contains the release verification procedure.
-- [AUDIT.md](AUDIT.md) contains the scientific and receipt audit.
-- [STATUS.md](STATUS.md) records the implementation and evidence state.
-- [BUILD_PLAN.md](BUILD_PLAN.md) records the original build plan and decisions.
-- [IEEE_Risk_Controlled_TTA_VLM_Research_Proposal.md](IEEE_Risk_Controlled_TTA_VLM_Research_Proposal.md) contains the research proposal.
+- [REPRODUCE.md](REPRODUCE.md) — Clean-room verification procedure for `v0.2.0-final`.
+- [AUDIT.md](AUDIT.md) — Scientific, receipt, and protocol audit record.
+- [STATUS.md](STATUS.md) — Implementation and evidence state.
+- [BUILD_PLAN.md](BUILD_PLAN.md) — Build plan and engineering decisions.
+- [IEEE_Risk_Controlled_TTA_VLM_Research_Proposal.md](IEEE_Risk_Controlled_TTA_VLM_Research_Proposal.md) — Research proposal.
+- [LICENSE](LICENSE) — MIT License.
 
 ## Local development
 
-The project targets Python 3.13 and uses `uv` with the pinned `uv.lock`.
+The project targets Python 3.13 and uses `uv` with the pinned `uv.lock`:
 
 ```powershell
-$env:UV_CACHE_DIR = 'D:\Aenv\pro 4\.cache\uv'
+$env:UV_CACHE_DIR = Join-Path $PWD '.cache\uv'
 uv sync --frozen --group dev
 uv run pytest
 uv run ruff check .
 ```
 
-The full locked development matrix is expensive and requires the external
-datasets and model cache. Its runner, summary, audit, and fail-closed gate are
-under `scripts/`.
+Full matrix reruns require the external datasets, the pinned OpenCLIP weight,
+and a CUDA-capable GPU.
+
+## License and baseline attribution
+
+This project is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026
+Ramzi Alashmali`).
+
+The online TDA baseline in `src/rctta/tta_vlm_adapter.py` is an independent
+clean-room PyTorch implementation of the Training-Free Dynamic Adapter (TDA)
+positive/negative cache equations (Karmanov et al., CVPR 2024) using the online
+evaluation parameterization studied in TTA-VLM (Sheng et al., NeurIPS 2025).
+The third-party `external/tta-vlm` reference repository is not redistributed
+with this project.
 
 ## Safety boundaries
 
-- No target labels are used during adaptation.
-- Calibration thresholds are source-only.
-- OOD items cannot update the gated prototype or occupy the gated cache.
-- The final protocol lock and receipt hashes are immutable evidence for the
-  released run.
+- No target labels are used during adaptation or calibration.
+- Calibration thresholds are strictly source-only.
+- OOD items cannot update gated prototypes or occupy gated caches.
+- All evaluation locks, observation sidecars, and receipt hashes are verified
+  fail-closed (`scripts/audit_receipts.py`, `scripts/accept_heldout.py`,
+  `scripts/run_final_dev_gate.py`, and `scripts/verify_release_integrity.py`).

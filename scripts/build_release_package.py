@@ -7,10 +7,11 @@ import hashlib
 import json
 import shutil
 import stat
+import subprocess
 import zipfile
 from pathlib import Path
 
-from rctta.provenance import file_sha256, loaded_yaml
+from rctta.provenance import file_sha256, loaded_yaml, lock_sha256
 
 FIXED_ZIP_TIME = (2026, 12, 23, 0, 0, 0)
 ROOT_FILES = (
@@ -62,6 +63,8 @@ def _collect_dir(root: Path, relative_dir: str) -> list[str]:
         raise FileNotFoundError(f"Missing required directory for package: {base}")
     paths: list[str] = []
     for path in sorted(base.rglob("*")):
+        if path.is_symlink():
+            raise ValueError(f"Symlink forbidden in release package inputs: {path}")
         if not path.is_file():
             continue
         rel = path.relative_to(root)
@@ -94,9 +97,12 @@ def collect_package_files(root: Path, lock: dict) -> list[str]:
             raise FileNotFoundError(f"Missing historical scale-20 reference file: {path}")
         collected.add(rel)
 
+    root_resolved = root.resolve()
     for artifact in lock.get("artifacts", []):
         rel = str(artifact["path"]).replace("\\", "/")
-        path = root / rel
+        path = (root / rel).resolve()
+        if not path.is_relative_to(root_resolved):
+            raise ValueError(f"Lock-referenced artifact escapes repository root: {rel}")
         if not path.is_file():
             raise FileNotFoundError(f"Missing lock-referenced artifact: {path}")
         actual = file_sha256(path)
@@ -105,6 +111,21 @@ def collect_package_files(root: Path, lock: dict) -> list[str]:
                 f"Artifact hash mismatch for {rel}: expected {artifact['sha256']}, got {actual}"
             )
         collected.add(rel)
+
+    if (root / ".git").exists():
+        tracked_set = set(
+            subprocess.check_output(["git", "ls-files"], cwd=root, text=True).splitlines()
+        )
+        tracked_candidates = {
+            rel
+            for rel in collected
+            if rel in ROOT_FILES or any(rel.startswith(f"{d}/") for d in TRACKED_DIRS)
+        }
+        untracked_strays = sorted(tracked_candidates - tracked_set)
+        if untracked_strays:
+            raise ValueError(
+                f"Refusing to package untracked files inside tracked directories: {untracked_strays}"
+            )
 
     return sorted(collected)
 
@@ -120,11 +141,14 @@ def verify_package(unpacked_dir: Path, zip_path: Path, expected_package_name: st
         )
 
     expected_by_zip_name: dict[str, tuple[int, str]] = {}
+    unpacked_resolved = unpacked_dir.resolve()
     for entry in manifest["files"]:
         rel = entry["path"]
-        file_path = unpacked_dir / rel
-        if not file_path.is_file():
-            raise FileNotFoundError(f"Missing unpacked manifest file: {file_path}")
+        file_path = (unpacked_dir / rel).resolve()
+        if not file_path.is_relative_to(unpacked_resolved):
+            raise ValueError(f"Manifest path escapes unpacked package directory: {rel}")
+        if file_path.is_symlink() or not file_path.is_file():
+            raise FileNotFoundError(f"Missing or symlink unpacked manifest file: {file_path}")
         size = file_path.stat().st_size
         digest = file_sha256(file_path)
         if size != entry["size"] or digest != entry["sha256"]:
@@ -145,7 +169,13 @@ def verify_package(unpacked_dir: Path, zip_path: Path, expected_package_name: st
             if name in seen_names:
                 raise ValueError(f"Duplicate ZIP entry: {name}")
             seen_names.add(name)
-            if name.startswith("/") or "\\" in name or ".." in Path(name).parts:
+            if (
+                name.startswith("/")
+                or "\\" in name
+                or ":" in name
+                or Path(name).is_absolute()
+                or ".." in Path(name).parts
+            ):
                 raise ValueError(f"Unsafe ZIP path: {name}")
             mode = (info.external_attr >> 16) & 0o170000
             if mode == stat.S_IFLNK:
@@ -185,11 +215,18 @@ def main() -> int:
         raise ValueError("Refusing to overwrite historical v0.1.1 release package")
 
     lock = loaded_yaml(lock_path)
+    if lock.get("provenance", {}).get("lock_sha256") != lock_sha256(lock):
+        raise ValueError("final_protocol_lock.yaml canonical lock_sha256 mismatch")
     selected = lock["selected_setting"]
     rel_files = collect_package_files(root, lock)
 
     unpacked_dir = output_dir / args.package_name
     zip_path = output_dir / f"{args.package_name}.zip"
+    resolved_unpacked = unpacked_dir.resolve()
+    resolved_output = output_dir.resolve()
+    resolved_root = root.resolve()
+    if resolved_unpacked.parent != resolved_output or resolved_unpacked == resolved_root:
+        raise ValueError(f"Refusing unsafe unpacked package directory: {resolved_unpacked}")
     if unpacked_dir.exists():
         shutil.rmtree(unpacked_dir)
     unpacked_dir.mkdir(parents=True, exist_ok=False)
@@ -197,6 +234,8 @@ def main() -> int:
     manifest_files: list[dict[str, object]] = []
     for rel in rel_files:
         source = root / rel
+        if source.is_symlink():
+            raise ValueError(f"Refusing to copy symlink into release package: {rel}")
         dest = unpacked_dir / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, dest)

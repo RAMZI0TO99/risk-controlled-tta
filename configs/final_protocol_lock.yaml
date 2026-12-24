@@ -1,4 +1,4 @@
-version: 1
+version: 2
 status: final
 locked_on: '2026-12-23'
 selected_setting:
@@ -7,23 +7,56 @@ selected_setting:
   max_logit_delta: 1.0
   comparison_baseline_scale: 20.0
   decision: scale4
-  selection_basis: scale4_vs_scale20_comparison
-  rationale: Scale 4 preserves the zero-OOD-update, zero-admission, zero-cache, and
-    prototype-drift invariants while reducing residual-induced calibration regressions.
-    The comparison shows improved EuroSAT corruption and low-light metrics with a
-    lower residual strength.
+  selection_basis: v0.2.0_scale4_vs_scale20_comparison
+  rationale: 'Scale 4 preserves zero OOD updates, zero OOD admissions, zero OOD cache
+    occupancy, and bounded prototype drift across all 320 development and 80 held-out
+    receipts while improving EuroSAT corruption accuracy, ECE, and Brier score relative
+    to scale 20. Across the 16 held-out families, 10 actively adapting families (50
+    receipts) and 6 zero-update safe-rejection families (30 receipts: blur_s5, jpeg_s5,
+    noise_s5 x random/dirichlet, mean_difference=0.0, CI [0.0, 0.0]) pass within-family
+    (m=3) uncentered percentile-bootstrap non-inferiority Holm tests at the 3/20001=0.00015
+    exceedance floor over the fixed 13,500-item EuroSAT held-out pool (with Dirichlet
+    OOD known metrics duplicating clean under zero OOD updates).'
   known_tradeoffs:
-  - EuroSAT clean and contaminated-OOD accuracy are slightly lower than scale 20 in
-    the development comparison.
+  - EuroSAT clean and contaminated-OOD development accuracy (-0.0021 to -0.0038) and
+    ECE (+0.0060 to +0.0074) are slightly worse than scale 20, while EuroSAT blur/JPEG/low-light
+    accuracy, ECE (up to -0.0279), and Brier (up to -0.0171) improve.
+  - Oxford-IIIT Pet development accuracy (+0.0017 to +0.0061) and Brier (-0.0011 to
+    -0.0071) improve across all scenarios relative to scale 20, while ECE is slightly
+    higher (+0.0020 to +0.0065).
   - Gated known prediction-change rates are lower than scale 20.
-  - TDA primary metrics are unchanged between the settings.
+  - TDA primary metrics are byte-for-byte unchanged (0.0 max absolute delta) between
+    the scale-4 and scale-20 development runs.
+  - 'Inference routing is separated from prototype update admission: OOD samples whose
+    embedding distance falls below the source-calibrated ood_threshold are routed
+    through the adapted inference head (~3.54% mean on EuroSAT dev OOD streams with
+    0.0% OOD prediction-change rate, 0.0% on Oxford-IIIT Pet dev OOD streams, and
+    ~17.64% mean on EuroSAT held-out CIFAR-10 OOD streams with <= 0.03% OOD prediction-change
+    rate), whereas OOD updates, OOD admissions, and OOD cache occupancy remain strictly
+    zero in every receipt.'
+  - 'Held-out statistical scope: 6 of 16 families (30 receipts: blur_s5, jpeg_s5,
+    noise_s5 across random/dirichlet) are zero-update safe-rejection streams with
+    identically 0.0 mean_difference and [0.0, 0.0] CI hitting the 1/20001 -> Holm
+    3/20001=0.00015 finite-sample floor trivially; Dirichlet OOD known metrics duplicate
+    clean (not statistically independent from clean); all 5 seed blocks resample the
+    same fixed 13,500-item EuroSAT held-out target pool rather than 5 independent
+    target datasets; Holm multiplicity controls m=3 primary metrics within each family
+    (not across all 16 families); and raw p-values use an uncentered percentile-bootstrap
+    exceedance floor.'
+  - 'Observed held-out active-family deltas vs frozen CLIP: across the 10 actively
+    adapting held-out families, gated-minus-frozen mean_difference ranges are accuracy
+    [-0.00167, -0.00068] (all ten 95% CIs < 0), ece [+0.00090, +0.01502], and brier
+    [+0.00027, +0.01011], satisfying the non-inferiority margins (-0.01 accuracy,
+    +0.02 ECE/Brier) without claiming accuracy or calibration superiority over frozen
+    CLIP on EuroSAT held-out streams.'
 protocol:
   development_lock_path: configs/evaluation_lock.yaml
-  development_lock_sha256: b22db49925ca5ef583a0f32fe228b763fea7a9d481da53f4360e9b212d874a8e
+  development_lock_sha256: 6be55e736b1a8f037b62bed0e8c76ba6815f1ceb1743009eb4a0fcc7e3efb828
   heldout_lock_path: configs/heldout_evaluation_lock.yaml
-  heldout_lock_sha256: d5718181a71f95a01401e688cf127a8058cfd6877f204fd5439b651df5bc5ed6
+  heldout_lock_sha256: ae50615446d36f291498235383fd392b40f8c43fc03c72837eb058333777207c
   prediction_change_policy: change_or_safe_rejection
   safe_rejection_requires_no_ood: true
+  post_diagnostic_repair: true
   target_label_policy: evaluation_only
   threshold_policy: source_calibration_only
   primary_metrics:
@@ -40,60 +73,111 @@ protocol:
     seed: 20261219
     estimand: fixed_trajectory_item_resampling
     ood_within_block_unit: evaluation_item
+  heldout_noninferiority:
+    method: paired_hierarchical_noninferiority_bootstrap
+    multiplicity_method: holm
+    multiplicity_scope: within_family_m3
+    p_value_estimator: uncentered_percentile_bootstrap_exceedance_floor
+    alpha: 0.05
+    family: dataset_scenario_order
+    resamples: 20000
+    within_block_resamples: 64
+    seed: 20261219
+    max_holm_adjusted_p_value: 0.00014999250037498125
+    families_rejected_all: 16
+    families_total: 16
+    active_adapting_families: 10
+    zero_update_safe_rejection_families: 6
+    dirichlet_ood_known_metrics_duplicate_clean: true
+    block_item_sharing: fixed_13500_eurosat_target_pool
+    active_family_mean_difference_ranges:
+      accuracy:
+      - -0.00167
+      - -0.00068
+      accuracy_all_95ci_below_zero: true
+      ece:
+      - 0.0009
+      - 0.01502
+      brier:
+      - 0.00027
+      - 0.01011
+      claims_superiority_over_frozen_clip: false
 safety_invariants:
   max_ood_updates: 0
   max_ood_admissions: 0
   max_ood_cache_occupancy: 0
   max_prototype_drift: 0.02
   observed_candidate_max_prototype_drift: 0.018849816173315048
+  observed_heldout_max_prototype_drift: 0.0037963688373565674
+  unemitted_counterfactual_prediction_changes: 0
 results:
-  candidate_development_run: results/stress_matrix/final_scale4_repaired_protocol_v1
+  candidate_development_run: results/stress_matrix/final_v0.2.0_scale4_dev
   baseline_development_run: results/stress_matrix/final_scale20_dev_v4
-  heldout_run: results/heldout_matrix/heldout_change_or_safe_reject_d5718181a71f
-  comparison_report: results/dev_matrix/scale4_vs_scale20_comparison.md
+  heldout_run: results/heldout_matrix/heldout_ae50615446d3
+  comparison_report: results/dev_matrix/v0.2.0_scale4_vs_scale20_comparison.md
+  deep_integrity_audit: pass
+  deep_integrity_report: results/dev_matrix/v0.2.0_deep_integrity_audit.json
   candidate_receipts: 320
   candidate_paired_interval_records: 120
   candidate_receipt_audit: pass
   candidate_final_gate: pass
+  heldout_receipts: 80
+  heldout_paired_interval_records: 48
   heldout_acceptance_audit: pass
   scenario_manifest_mismatches: 0
+  receipt_git_revision: d027a3b70687c217f55a6db780fa92e8f6f0b576
+  receipt_git_dirty: false
 artifacts:
 - path: configs/pilot.yaml
   sha256: 0638a0bfc69fccfc036f21bf8f52bafcb24572fcc9751a37129e03d377e1e84f
 - path: configs/evaluation_lock.yaml
-  sha256: 8bd6d792f964fe566fb67db26938419b020bd28ecffa828ce2354a0587cbbc66
+  sha256: 64548da3857524611c125f8a5f8a23c27fe2995b65125318cf42adb5b266b657
 - path: configs/heldout_evaluation_lock.yaml
-  sha256: 7c8f9d9af7dee510ee00a1832f0d1ea178649daf528b78e03e530214d846c844
+  sha256: 54c2fed48b895bf079a66a5bf10383dab596014341c2021e1ffcb02b3dcccd6f
 - path: configs/splits/eurosat_split.json
   sha256: 59bc6c3e0917cca262a7aab704a08b8a53fe3f8f92b6edc5677443a4c0661fb9
 - path: configs/splits/eurosat_heldout_split.json
   sha256: 75a58685841e108652072e15940f222348cb2d29ca690ef7d1c7a7d951c6ec38
 - path: configs/splits/oxford_iiit_pet_split.json
   sha256: 7d88ff25739f7eca01ca320123fa1420763e6b8e9c9ff171b136c3728bb61470
-- path: results/stress_matrix/final_scale4_repaired_protocol_v1/summary.csv
-  sha256: 3a832879e22df8a70fca691fa2bdc24d0d69e2e21e0d4cf6105a9cc7c1246828
-- path: results/stress_matrix/final_scale4_repaired_protocol_v1/paired_intervals.csv
-  sha256: 934becb9db22e6786f7f754669528a81bf2b592297a4086e8cc7c55e8e3ce4b9
-- path: results/stress_matrix/final_scale4_repaired_protocol_v1/paired_intervals.json
-  sha256: 202be4fade03f63d7b839d440bc53af2780b6fff607891f76a24add13dbf1a07
-- path: results/stress_matrix/final_scale4_repaired_protocol_v1/receipt_audit.json
-  sha256: 89cd3b8e0b42dd7612e087de5a54b8938c63a0addd0c581c80fae43fbc126f2f
-- path: results/stress_matrix/final_scale4_repaired_protocol_v1/receipt_audit.md
+- path: results/stress_matrix/final_v0.2.0_scale4_dev/summary.csv
+  sha256: 7c54f0a0228406c6ed3d10e457f93797c402d53947ca849537636364fc128172
+- path: results/stress_matrix/final_v0.2.0_scale4_dev/summary.json
+  sha256: b6ca6e5a82ad5eaba4dcb94604af2775bb529d97d37312cb8a22a45e3d808351
+- path: results/stress_matrix/final_v0.2.0_scale4_dev/paired_intervals.csv
+  sha256: 3cec107ec83827a659ca6e35e9b7f94b30a2de2c378ec7e94aba52a16d9fa52d
+- path: results/stress_matrix/final_v0.2.0_scale4_dev/paired_intervals.json
+  sha256: c9c729f9db1e404e72a08e09fb0ddb7cc7b7be18a66dc723d1546a70233360da
+- path: results/stress_matrix/final_v0.2.0_scale4_dev/receipt_audit.json
+  sha256: bce852f028b88b273c435e9f09682f934885c14e5f711dae7586a774fa532556
+- path: results/stress_matrix/final_v0.2.0_scale4_dev/receipt_audit.md
   sha256: b4efc5e868f6847aa4b40010117dd514ac13f263f7affec1ecb0cc8fd265a308
-- path: results/dev_matrix/final_scale4_repaired_protocol_gate.json
-  sha256: 3325a19200c86222ec25dab46b94f9951cb48d6a2dc9c98cea2e1dd869a7a89a
-- path: results/dev_matrix/final_scale4_repaired_protocol_gate.md
+- path: results/stress_matrix/final_v0.2.0_scale4_dev/receipt_audit_risk_summary.csv
+  sha256: c901f7a8770828c2794bc23d4eea60be6a1dfd583278723b8190017490e06e1e
+- path: results/dev_matrix/final_v0.2.0_scale4_dev_gate.json
+  sha256: de9daddf11aac8bfb607114faad913f7802888096718fbe2772edd031d39683a
+- path: results/dev_matrix/final_v0.2.0_scale4_dev_gate.md
   sha256: 623439bddb6517319292d8f59e7263e8e5c235fa9731475f5f236d2164e99d46
-- path: results/heldout_matrix/heldout_change_or_safe_reject_d5718181a71f/summary.csv
-  sha256: 97f0219caeb5f4445f6ceec1101d4f42c0bbb103c7669959fb054dbd774c7135
-- path: results/heldout_matrix/heldout_change_or_safe_reject_d5718181a71f/summary.json
-  sha256: dd9bdd41cdf7dc14281e662f3c095647105a9b6caaa13100629df8f5ae8a58c9
-- path: results/dev_matrix/heldout_acceptance_change_or_safe_reject.json
-  sha256: 82194147d4bdffe9466b73c2f447dc93a1aef73b08e1188093a8df5a28ed27c0
-- path: results/dev_matrix/heldout_acceptance_change_or_safe_reject.md
+- path: results/heldout_matrix/heldout_ae50615446d3/summary.csv
+  sha256: a491c0b6d94263b694408b0b634b090946bd9e1a1f86ebb55daaf3c8eb9a0930
+- path: results/heldout_matrix/heldout_ae50615446d3/summary.json
+  sha256: ffb2d992534f8427aeb7267bc918ed982babf5a3ce95ece281b674134f72c4d0
+- path: results/heldout_matrix/heldout_ae50615446d3/paired_intervals.csv
+  sha256: 09275382b007ab869fd5e122473d82c0146d215e258aa11cae392dd4cc79849f
+- path: results/heldout_matrix/heldout_ae50615446d3/paired_intervals.json
+  sha256: c3770d4f1703a3090a037ee45a829d0f85c2d0e5e878cc59c838662f0f7b0f95
+- path: results/dev_matrix/heldout_v0.2.0_acceptance.json
+  sha256: 6598738cd4ef0bdac6a257c165212386bdaef669234923860c1b659f10bc3152
+- path: results/dev_matrix/heldout_v0.2.0_acceptance.md
   sha256: bd34bfb20ad10bc22312dceb752e6b67d788e1eb93cd141b464e8c50f4b8b886
+- path: results/dev_matrix/v0.2.0_deep_integrity_audit.json
+  sha256: 7b1db26dd737626fdb9f5a96404cb88bf3e344de0b9411ee4f99d87cb62d38f5
+- path: results/dev_matrix/v0.2.0_deep_integrity_audit.md
+  sha256: 3eb21c447598e9825c9d24576d8231a2154ede4cd9345a1cc4dbcec77abd00c1
 - path: results/stress_matrix/final_scale20_dev_v4/summary.csv
   sha256: cfd3a707d71915d6be6a0a1d4a1fb7134924cf98645e6f374080ebf7d43b6438
+- path: results/stress_matrix/final_scale20_dev_v4/summary.json
+  sha256: 9ed5363041506964ba422d8915dca305e5e64f8e617e0d9c3f86d6fffd613d1c
 - path: results/stress_matrix/final_scale20_dev_v4/paired_intervals.csv
   sha256: a6717323ebfc901da6a08896315ebc47d4a81fd49fdd31b2bf1306c9da39b6d4
 - path: results/stress_matrix/final_scale20_dev_v4/paired_intervals.json
@@ -106,16 +190,17 @@ artifacts:
   sha256: cc81a95240c81ca7e638a25b536a10b34bfc1a013cb08ba4a3f8c5804a660866
 - path: results/dev_matrix/final_scale20_dev_gate.md
   sha256: 623439bddb6517319292d8f59e7263e8e5c235fa9731475f5f236d2164e99d46
-- path: results/dev_matrix/scale4_vs_scale20_comparison.csv
-  sha256: 5876c6a0bba635b4d95c5738f783b712e9e7af371778a3b3c384286e2cbee802
-- path: results/dev_matrix/scale4_vs_scale20_comparison.json
-  sha256: 2f07af8757facb07fb8131f9d4b17e58b22cd48205a177d02a1532e6fd2ae8d2
-- path: results/dev_matrix/scale4_vs_scale20_comparison.md
-  sha256: 28ac74a82916800f0305fa839b73e6de4935d84513a1d5d97927820bbb64fac3
+- path: results/dev_matrix/v0.2.0_scale4_vs_scale20_comparison.csv
+  sha256: 609f64d272fe86291d1e857ace526b8d3a58a7035b9f29c9e796488e01de86e3
+- path: results/dev_matrix/v0.2.0_scale4_vs_scale20_comparison.json
+  sha256: 64ec693a3f16cbec0fd9aaaf7407162eef420c699c0124d5034b78292b663613
+- path: results/dev_matrix/v0.2.0_scale4_vs_scale20_comparison.md
+  sha256: ac94d692e33a33b3b3f979ddba8f5781526dc0a8d8464477a96c3c3f77f610f7
 provenance:
-  schema_version: 1
+  schema_version: 2
   config_sha256: fe5bcea279bb4e19a6498c99f53bba002f47fd644b81f279a0aec128331fb3ec
-  code_sha256: 2c9afe4f6096652591480858a4e78e991a6845f117cc38dfe2f67539daf47bce
-  development_lock_sha256: b22db49925ca5ef583a0f32fe228b763fea7a9d481da53f4360e9b212d874a8e
-  heldout_lock_sha256: d5718181a71f95a01401e688cf127a8058cfd6877f204fd5439b651df5bc5ed6
-  lock_sha256: 3a5247486a0c1706596ae44b1fe8f776c196313eeca899963d2c124996ada1be
+  code_sha256: 7b16ab54f5cc9ed75c3a6c40266ff6552a92499b64632314049afa34f5cefb71
+  heldout_code_sha256: beebffe937d403f5f7e4ee6fb9618b86614d2b4709641f79af52f646314062c1
+  development_lock_sha256: 6be55e736b1a8f037b62bed0e8c76ba6815f1ceb1743009eb4a0fcc7e3efb828
+  heldout_lock_sha256: ae50615446d36f291498235383fd392b40f8c43fc03c72837eb058333777207c
+  lock_sha256: 899d39077e1411120a5357b2094114002a2733d373a06ff335c5b86d1ad0af90

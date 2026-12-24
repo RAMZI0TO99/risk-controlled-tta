@@ -223,8 +223,16 @@ def main() -> int:
     }
 
     output_stem.parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(records).to_csv(output_stem.with_suffix(".csv"), index=False)
-    output_stem.with_suffix(".json").write_text(
+    if output_stem.suffix in {".csv", ".json", ".md"}:
+        base_prefix = str(output_stem.with_suffix(""))
+    else:
+        base_prefix = str(output_stem)
+    csv_out = Path(f"{base_prefix}.csv")
+    json_out = Path(f"{base_prefix}.json")
+    md_out = Path(f"{base_prefix}.md")
+
+    pd.DataFrame(records).to_csv(csv_out, index=False)
+    json_out.write_text(
         json.dumps(payload, indent=2) + "\n", encoding="utf-8"
     )
 
@@ -281,7 +289,7 @@ def main() -> int:
             "",
         ]
     )
-    output_stem.with_suffix(".md").write_text("\n".join(md_lines), encoding="utf-8")
+    md_out.write_text("\n".join(md_lines), encoding="utf-8")
     print(
         json.dumps(
             {

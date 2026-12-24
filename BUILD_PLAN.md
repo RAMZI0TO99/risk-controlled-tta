@@ -1,5 +1,54 @@
 # Build plan
 
+## Current v0.2.0-final release milestone (2026-12-23)
+
+Protocol release `v0.2.0-final` completes the post-`v0.1.1-final` audit
+remediation and full 5-seed regeneration on the local RTX 4080 GPU:
+
+- Clean-tree implementation commit `d027a3b70687c217f55a6db780fa92e8f6f0b576`
+  (`git_dirty: false`) fixes emitted-only `prediction_change` telemetry, exact
+  zero-update drift, complete lock `code_files` (`adaptation.py`, `metrics.py`),
+  CIFAR-10 OOD agreement (`compute_agreement: true`), paired hierarchical
+  non-inferiority Holm p-values, fail-closed held-out provenance and
+  `observations.npz` verification, portable cache paths, Pillow dependency
+  declaration, and MIT licensing (`LICENSE`) with clean-room TDA attribution.
+- Regenerated evidence passes all gates: 320/320 development receipts in
+  `results/stress_matrix/final_v0.2.0_scale4_dev` (`receipt_audit` 12/12 pass /
+  0 findings, `final_v0.2.0_scale4_dev_gate` 12/12 pass, **36 pytest tests**
+  pass in the full repo / unpacked package and **35 passed, 1 skipped** in
+  source-only checkouts, Ruff pass), scale-4 vs scale-20 comparison in
+  `results/dev_matrix/v0.2.0_scale4_vs_scale20_comparison.md`, 80/80 held-out
+  receipts in `results/heldout_matrix/heldout_ae50615446d3` (`48` paired
+  non-inferiority intervals across `16` families: `10` actively adapting / 50
+  receipts with gated-minus-frozen mean deltas `-0.00068` to `-0.00167`
+  accuracy, `+0.00090` to `+0.01502` ECE, `+0.00027` to `+0.01011` Brier, and
+  `6` zero-update safe-rejection / 30 receipts hitting the `1/20001` -> Holm
+  `3/20001 = 0.00015` exceedance floor, with Dirichlet OOD known metrics
+  duplicating `clean`, fixed 13,500-item EuroSAT pool across 5 seed blocks, and
+  within-family `m = 3` Holm scope; `heldout_v0.2.0_acceptance` 80/80 pass
+  under the post-diagnostic `change_or_safe_rejection` repair), and independent
+  deep verification via `scripts/verify_release_integrity.py` (pre-lock
+  packaged snapshot `results/dev_matrix/v0.2.0_deep_integrity_audit.json`
+  `"verify_final_lock": false` and post-lock `--verify-final-lock` `"verify_final_lock": true`
+  both passing with 0 failures across 30 dev + 15 held-out unique OOD
+  manifests).
+- `configs/final_protocol_lock.yaml` (`version: 2`, canonical hash
+  `899d39077e1411120a5357b2094114002a2733d373a06ff335c5b86d1ad0af90`, file
+  SHA-256 `e6e6eb6a38a76eecc98c37a5ae27feb33ed2f7b71581a8735f28b8f0f3aea950`)
+  locks the final setting (`visual_residual_scale=4.0`), tradeoffs (including
+  OOD inference routing vs zero OOD updates/admissions/cache and H1/M4
+  statistical qualifications), and artifact hashes.
+- `scripts/build_release_package.py` deterministically constructs and
+  self-verifies `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip` with
+  symlink rejection and strict path-containment checks.
+- Historical release `v0.1.1-final` (`36584de2c1bd90bfc6fee1dd7646fb527509f254`)
+  and `artifacts/final_results_scale4_2026-12-23.zip` (`ecf6f0a3...`) remain
+  frozen with a published erratum for traceability.
+
+> [!NOTE] Historical / Superseded Record
+> The sections below preserve the original build plan and pre-`v0.2.0`
+> engineering history verbatim for traceability.
+
 ## Objective
 
 Produce a working prototype and a publication-quality evaluation of a

@@ -1,8 +1,90 @@
 # Project status
 
-Updated 2026-12-23.
+Updated 2026-12-23 (`v0.2.0-final`).
 
-## Current protocol state
+## Current protocol state (`v0.2.0-final`)
+
+Release `v0.2.0-final` completes all post-audit protocol, telemetry,
+provenance, statistical, and licensing repairs and regenerates the full
+development and held-out evidence matrices from a clean working tree
+(`d027a3b70687c217f55a6db780fa92e8f6f0b576`, `git_dirty: false`):
+
+- **Licensing & attribution**: MIT License added in `LICENSE` (`Copyright (c)
+  2026 Ramzi Alashmali`), `pyproject.toml` bumped to `0.2.0` with `license =
+  "MIT"` and explicit `pillow>=11.0`, and `src/rctta/tta_vlm_adapter.py`
+  documented as a clean-room PyTorch implementation of TDA (Karmanov et al.,
+  CVPR 2024; Sheng et al., NeurIPS 2025; `external/tta-vlm` unredistributed).
+- **Telemetry & provenance repairs**: Emitted-only `prediction_change`
+  telemetry (0 unemitted counterfactual events and 0 pre-first-update changes
+  across 240 gated receipts), exact `0.0` drift and `0.0` change on zero-update
+  streams, `adaptation.py` and `metrics.py` hashed in both locks' `code_files`,
+  `git_dirty: false` and repo-relative `config_path` in receipt provenance,
+  build-host working-copy/`.venv` paths confined strictly to the 3 raw CLI
+  gate-runner invocation JSONs (`final_v0.2.0_scale4_dev_gate.json`,
+  `heldout_v0.2.0_acceptance.json`, and historical `final_scale20_dev_gate.json`),
+  with the two `receipt_audit.json` files using only relative Windows backslash
+  paths and zero host paths across all 89 tracked files, all 400 individual
+  `receipt.json` files, `v0.2.0_deep_integrity_audit.{json,md}`, and
+  `v0.2.0_scale4_vs_scale20_comparison.{json,md}`, plus CIFAR-10 held-out OOD
+  pool agreement (`compute_agreement: true`, mean agreement `0.8885`).
+- **Statistical & validator hardening**: Davison-Hinkley finite-sample p-value
+  floor in `summarize_stress.py`, paired hierarchical non-inferiority Holm
+  p-values in `run_heldout.py` (`48` intervals across `16` families: `10`
+  actively adapting families / 50 receipts with gated-minus-frozen mean
+  differences `-0.00068` to `-0.00167` accuracy [all ten 95% CIs `< 0`],
+  `+0.00090` to `+0.01502` ECE, and `+0.00027` to `+0.01011` Brier — within
+  non-inferiority margins without claiming superiority over frozen CLIP — and
+  `6` zero-update safe-rejection families / 30 receipts hitting the `1/20001`
+  -> Holm `3/20001 = 0.00015` exceedance floor; Dirichlet OOD known metrics
+  duplicate `clean`; fixed 13,500-item EuroSAT pool shared across 5 seed
+  blocks; within-family `m = 3` Holm scope using an uncentered
+  percentile-bootstrap exceedance floor), fail-closed locked gate scripts
+  (`accept_heldout.py`, `audit_receipts.py`, `run_final_dev_gate.py`), and
+  independent deep verification via `scripts/verify_release_integrity.py`.
+- **Regenerated evidence**:
+  - Development matrix: `results/stress_matrix/final_v0.2.0_scale4_dev` (320
+    receipts, 120 paired intervals, `receipt_audit` 12/12 pass / 0 findings,
+    `final_v0.2.0_scale4_dev_gate` 12/12 pass, JSON SHA-256
+    `de9daddf11aac8bfb607114faad913f7802888096718fbe2772edd031d39683a`).
+  - Scale-4 vs scale-20 comparison: `results/dev_matrix/v0.2.0_scale4_vs_scale20_comparison.md`
+    (320 matched rows, 0 manifest mismatches, 0.0 TDA primary delta).
+  - Held-out matrix: `results/heldout_matrix/heldout_ae50615446d3` (80 receipts,
+    48 paired non-inferiority intervals, `heldout_v0.2.0_acceptance` 80/80 pass
+    with 0 failures under the post-diagnostic `change_or_safe_rejection` repair).
+  - Deep integrity audit: packaged pre-lock snapshot
+    `results/dev_matrix/v0.2.0_deep_integrity_audit.json` (SHA-256
+    `7b1db26dd737626fdb9f5a96404cb88bf3e344de0b9411ee4f99d87cb62d38f5`,
+    `"verify_final_lock": false`, hashed inside `configs/final_protocol_lock.yaml`
+    to avoid a circular self-digest) and post-lock verification
+    (`scripts/verify_release_integrity.py --verify-final-lock` and `pytest`'s
+    `test_full_release_deep_integrity_passes_when_results_present`,
+    `"verify_final_lock": true`) both **pass** with 0 failures across all 30
+    dev and 15 held-out unique OOD manifests (`45` unique manifests total,
+    verified across `120` dev and `30` held-out OOD receipts), all 400
+    receipts, and all 34 final-lock artifacts.
+  - Safety invariants: 0 gated OOD updates, 0 OOD admissions, 0 OOD cache
+    occupancy across all 400 receipts; max drift `0.018850` (dev) and `0.003796`
+    (held-out). OOD inference routing (`0.00%` Pet dev, `3.54%` EuroSAT dev,
+    `17.64%` EuroSAT held-out CIFAR-10) produces `0.00%` dev and `<= 0.030%`
+    held-out OOD prediction changes without ever admitting an OOD update.
+  - Final protocol lock (`configs/final_protocol_lock.yaml`, `version: 2`):
+    canonical hash `899d39077e1411120a5357b2094114002a2733d373a06ff335c5b86d1ad0af90`,
+    file SHA-256 `e6e6eb6a38a76eecc98c37a5ae27feb33ed2f7b71581a8735f28b8f0f3aea950`.
+  - Release package: `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip`
+    (verified against GitHub Release digest and Git LFS pointer).
+  - Unit tests & lint: **36 passing pytest tests** in the full repository /
+    unpacked release package (**35 passed, 1 skipped** in a source-only
+    checkout without `results/`), and Ruff clean.
+- **Historical `v0.1.1-final` record**: Frozen tag
+  `36584de2c1bd90bfc6fee1dd7646fb527509f254` and archive
+  `artifacts/final_results_scale4_2026-12-23.zip` (`ecf6f0a3...`) remain
+  unchanged with an erratum and are superseded by `v0.2.0-final`.
+
+> [!NOTE] Historical / Superseded Record
+> The sections below preserve the pre-`v0.2.0` (`v0.1.x` and pre-`v0.1.0`)
+> status log for historical traceability.
+
+## Historical protocol state (v0.1.x)
 
 The remaining held-out acceptance and protocol repairs are implemented in the
 working tree. The development lock now includes fixed split and OOD-selection
