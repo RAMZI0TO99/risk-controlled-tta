@@ -612,13 +612,33 @@ so the locked `change_or_safe_rejection` policy passes through its safe-
 rejection branch. This conservative behavior remains a limitation to review
 before held-out evaluation.
 
+## v0.4 held-out lock preparation
+
+The prepared held-out lock is on draft PR #12 at commit
+`46dc86dc3c18eb0b40e6f671b949e622a97b9e62`.
+`configs/splits/cifar100_heldout_split.json` contains the 5,000 indices from
+the unused partition of the development CIFAR-100 split. Its manifest SHA is
+`11cd944f02a68a3cbb893b68b5da7c0025ba4016760d14e14f323d84a69c470d`, and its
+file SHA is
+`7b20785f6530f27b364ffe0203b019a27ef0f49207957d400e812e835a79138b`.
+
+The held-out lock is
+`configs/v0.4.0_heldout_lock.yaml` with lock SHA
+`0828250cf041887fb7101ebe7befec2e14cce83ac1df859d65c55bcc985f47ed`. It
+binds the v0.4 development lock, prompt mapping, both split manifests, the
+three OOD pool sources, the CIFAR-100 archive, and the held-out evaluator.
+Its status is `prepared` and `evaluation_allowed` is `false`.
+
+`uv run python scripts/run_v04_heldout.py --dry-run` returns `CLOSED`. A normal
+held-out invocation fails closed before loading the model. The held-out audit
+script also requires an explicitly opened lock. No held-out receipts have been
+generated.
+
 ## Next actions
 
-1. Add the locked held-out corruption scenarios and their evaluator without
-   opening the held-out gate.
-2. Run the corruption development slice, audit its receipts, and obtain an
-   independent review of the v0.4 protocol and package.
-3. Keep the held-out evaluator closed until the corruption audit, external
-   review, and final lock update all pass. The v0.3.1 release and all prior
-   release artifacts remain immutable.
+1. Obtain an independent review of PR #11's development receipts and PR #12's
+   held-out lock before changing the held-out status.
+2. Keep the held-out evaluator closed until both reviews and the final lock
+   update pass. The v0.3.1 release and all prior release artifacts remain
+   immutable.
 
