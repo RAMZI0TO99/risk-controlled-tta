@@ -1,6 +1,6 @@
 # Receipt and protocol audit
 
-Updated 2026-12-23 (`v0.2.0-final`).
+Updated 2026-12-26 (`v0.2.0-final` published & post-publication verified).
 
 ## Current verdict (`v0.2.0-final`)
 
@@ -109,9 +109,31 @@ all 5 held-out seeds on an RTX 4080 GPU:
   canonical `lock_sha256` `899d39077e1411120a5357b2094114002a2733d373a06ff335c5b86d1ad0af90`,
   file SHA-256 `e6e6eb6a38a76eecc98c37a5ae27feb33ed2f7b71581a8735f28b8f0f3aea950`,
   `post_diagnostic_repair: true`.
-- **Release package**: `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip`
-  (verify exact SHA-256 and byte size via the GitHub Release asset digest and
-  Git LFS pointer).
+- **Release package & live verification (`2026-12-24` / `2026-12-26`)**:
+  Published at GitHub release `v0.2.0-final` (`id 495931702`, `draft: false`,
+  `prerelease: false`, published `2026-12-24T10:08:34Z`), annotated tag object
+  `d34cf1e702c10557a33634eacf3bd337c8904407` -> commit
+  `89ba93ccdb3a3b00c3f52ad2a9a54d4a3d3570bb` (`0` file differences vs verified
+  pre-squash candidate; `0` locked-file changes since `d027a3b7`). Archive
+  `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip` (`252,669,876` bytes,
+  SHA-256 `bf879060c8116aa7e36a435a5567ddee8fcc27866baf19a8e6400b353ea92054`,
+  `PACKAGE_MANIFEST.json` canonical SHA-256
+  `3e17e8bd7380ae965107421ad6f0ac3d184d44362bc6227eedb5b055ae894d51`, `944`
+  files / `945` ZIP entries) returns public HTTP `200` with matching digest;
+  `git lfs fsck` passes cleanly; independent clean-room verification (`89/89`
+  dual-EOL parity, `86/86` packaged tracked byte-identity, all 4 unpacked
+  fail-closed audits PASS) and fresh read-only Goldfish audit (`GO`, `0
+  Critical, 0 High`) passed prior to publication.
+- **Post-`v0.2.0-final` maintenance backlog (`v0.2.1` / `v0.3.0`, non-blocking)**:
+  - Extend `scripts/verify_release_integrity.py` to check held-out
+    `summary.{csv,json}` and dev `summary.json` row-for-row receipt parity and
+    recompute `ood_auroc`/`ood_fpr95` directly from `observations.npz`.
+  - In the next lock cycle (`v0.3.0`), serialize repo-relative POSIX paths and
+    command basenames (`python`, `ruff`) in `run_final_dev_gate.py`,
+    `accept_heldout.py`, and `audit_receipts.py`, close their edge-case guards,
+    add library-level `is_relative_to` containment checks in `provenance.py` and
+    `protocol.py`, and add direct unit tests for `build_release_package.py` and
+    the locked gate scripts.
 - **Historical `v0.1.1-final` traceability**: Tag `v0.1.1-final`
   (`36584de2c1bd90bfc6fee1dd7646fb527509f254`) and archive
   `artifacts/final_results_scale4_2026-12-23.zip` (`ecf6f0a3...`) remain

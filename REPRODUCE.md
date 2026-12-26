@@ -13,7 +13,10 @@ rerunning the 400-stream GPU matrices.
 - Python 3.13
 - `uv`
 - Network access for the release archive and Python wheels (note: `uv.lock`
-  pins PyTorch `2.7.0+cu128` wheels totaling ~3.1 GiB on first download)
+  targets Python 3.13 / `cp313` on Windows `win_amd64` and Linux
+  `manylinux_2_28_{x86_64,aarch64}` with `pytorch-cu128` wheels totaling ~3.1
+  GiB on first download; on macOS or other CPU-only platforms, install CPU
+  PyTorch wheels without `--frozen` to replay CPU audits)
 - External CIFAR-10 archive and OpenCLIP model weight (sources and hashes
   pinned below)
 
@@ -22,18 +25,21 @@ verification, tests, lint, and all four fail-closed audits run on CPU.
 
 ## Immutable v0.2.0-final protocol values
 
-To avoid circular self-references inside packaged files, the final commit SHA,
-release ZIP SHA-256, ZIP byte size, and `PACKAGE_MANIFEST.json` digest are
-verified directly from the annotated Git tag `v0.2.0-final`, the Git LFS
-pointer `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip`, and the GitHub
-Release asset digest rather than hardcoded inside packaged markdown.
+Inside the frozen `v0.2.0-final` tag (`89ba93ccdb3a3b00c3f52ad2a9a54d4a3d3570bb`),
+packaged markdown omitted self-referential commit and archive digests to avoid
+circular hashing. On `main` (post-release documentation ahead of the frozen
+tag), all published digests are listed below; Step 1 clones `--branch v0.2.0-final`
+so Step 3's byte-for-byte tracked-file check matches the packaged files inside
+`final_results_v0.2.0_scale4_2026-12-23.zip` identically.
 
 | Item | Value |
 |---|---|
 | Repository | `https://github.com/RAMZI0TO99/risk-controlled-tta.git` |
-| Tag | `v0.2.0-final` (annotated Git tag) |
+| Tag | `v0.2.0-final` (annotated tag `d34cf1e702c10557a33634eacf3bd337c8904407` -> commit `89ba93ccdb3a3b00c3f52ad2a9a54d4a3d3570bb`) |
 | Receipt-generating source commit | `d027a3b70687c217f55a6db780fa92e8f6f0b576` (`git_dirty: false`) |
 | Release archive | `final_results_v0.2.0_scale4_2026-12-23.zip` |
+| Release archive SHA-256 | `bf879060c8116aa7e36a435a5567ddee8fcc27866baf19a8e6400b353ea92054` (`252,669,876` bytes) |
+| Package manifest canonical SHA-256 | `3e17e8bd7380ae965107421ad6f0ac3d184d44362bc6227eedb5b055ae894d51` (`944` files / `945` ZIP entries) |
 | Final protocol lock file SHA-256 | `e6e6eb6a38a76eecc98c37a5ae27feb33ed2f7b71581a8735f28b8f0f3aea950` |
 | Final protocol canonical hash | `899d39077e1411120a5357b2094114002a2733d373a06ff335c5b86d1ad0af90` |
 | Development lock file SHA-256 | `64548da3857524611c125f8a5f8a23c27fe2995b65125318cf42adb5b266b657` |
@@ -89,10 +95,12 @@ foreach ($rel in $expectedLocks.Keys) {
 git -C $source check-attr eol -- configs/splits/eurosat_heldout_split.json src/rctta/provenance.py
 ```
 
-Expected attributes are `crlf` for `configs/*.yaml` and `configs/**/*.json`,
-and `lf` for `*.py`, `*.md`, `*.toml`, `LICENSE`, `uv.lock`, and `.gitattributes`.
-Cloning with `core.autocrlf=true` produces byte-identical tracked files without
-any manual line-ending conversion.
+Expected attributes are `crlf` for `configs/*.yaml`, `configs/**/*.yaml`,
+`configs/*.json`, and `configs/**/*.json`; `lf` for `*.py`, `*.md`, `*.toml`,
+`.gitattributes`, `.gitignore`, `LICENSE`, and `uv.lock`; and Git LFS (`-text`)
+for `artifacts/*.zip`. Cloning `--branch v0.2.0-final` with
+`core.autocrlf=true` produces byte-identical tracked files (`89ba93cc...`)
+without any manual line-ending conversion.
 
 ## 2. Download and hash the public archive against the Git LFS pointer
 

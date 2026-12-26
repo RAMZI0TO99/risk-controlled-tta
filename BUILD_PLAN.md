@@ -1,6 +1,6 @@
 # Build plan
 
-## Current v0.2.0-final release milestone (2026-12-23)
+## Current v0.2.0-final release milestone (2026-12-26)
 
 Protocol release `v0.2.0-final` completes the post-`v0.1.1-final` audit
 remediation and full 5-seed regeneration on the local RTX 4080 GPU:
@@ -39,8 +39,20 @@ remediation and full 5-seed regeneration on the local RTX 4080 GPU:
   OOD inference routing vs zero OOD updates/admissions/cache and H1/M4
   statistical qualifications), and artifact hashes.
 - `scripts/build_release_package.py` deterministically constructs and
-  self-verifies `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip` with
-  symlink rejection and strict path-containment checks.
+  self-verifies `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip`
+  (`252,669,876` bytes, SHA-256
+  `bf879060c8116aa7e36a435a5567ddee8fcc27866baf19a8e6400b353ea92054`,
+  `PACKAGE_MANIFEST.json` canonical SHA-256
+  `3e17e8bd7380ae965107421ad6f0ac3d184d44362bc6227eedb5b055ae894d51`, `944`
+  files / `945` ZIP entries) with symlink rejection and strict path-containment
+  checks. Published on GitHub as release `v0.2.0-final` (`id 495931702`,
+  annotated tag `d34cf1e702c10557a33634eacf3bd337c8904407` -> commit
+  `89ba93ccdb3a3b00c3f52ad2a9a54d4a3d3570bb`, `2026-12-24T10:08:34Z`).
+- Post-release workspace cleanup (`2026-12-26`) reclaimed ~`101.30 GB` on `D:`
+  (`112.42 GB` -> `11.12 GB`), keeping `.venv`, `.cache/{open_clip,
+  heldout_pool_encodes_v0.2.0, stress_pool_encodes_v0.2.0}`, active raw
+  datasets, tracked Git LFS release archives, and all 34 canonical
+  `final_protocol_lock.yaml` artifacts verified.
 - Historical release `v0.1.1-final` (`36584de2c1bd90bfc6fee1dd7646fb527509f254`)
   and `artifacts/final_results_scale4_2026-12-23.zip` (`ecf6f0a3...`) remain
   frozen with a published erratum for traceability.

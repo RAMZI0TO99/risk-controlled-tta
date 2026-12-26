@@ -9,14 +9,16 @@ within-family Holm multiplicity control, and receipt-level provenance.
 ## Final release (`v0.2.0-final`)
 
 The current release target is
-[v0.2.0-final](https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.2.0-final).
-To avoid circular self-references inside packaged files, verify the annotated
-release tag commit via `git rev-parse "v0.2.0-final^{commit}"` and verify the
-release archive digest against the GitHub Release asset SHA-256 and the
-tracked Git LFS pointer at `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip`.
+[v0.2.0-final](https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.2.0-final)
+(published `2026-12-24T10:08:34Z`). Branch `main` carries post-release
+documentation updates ahead of the frozen `v0.2.0-final` tag
+(`89ba93ccdb3a3b00c3f52ad2a9a54d4a3d3570bb`); clean-room byte-identity checks
+against packaged tracked files must clone `--branch v0.2.0-final` (see
+`REPRODUCE.md` Step 1).
 
 - **Selected setting** `visual_residual_scale=4.0`, `max_logit_delta=1.0`
-- **Receipt-generating source commit** `d027a3b70687c217f55a6db780fa92e8f6f0b576` (`git_dirty: false` in all 400 receipts)
+- **Annotated release tag** `v0.2.0-final` (tag object `d34cf1e702c10557a33634eacf3bd337c8904407` -> commit `89ba93ccdb3a3b00c3f52ad2a9a54d4a3d3570bb`)
+- **Receipt-generating source commit** `d027a3b70687c217f55a6db780fa92e8f6f0b576` (`git_dirty: false` in all 400 receipts; `0` locked-file changes between `d027a3b7` and `89ba93cc`)
 - **Final protocol lock** `configs/final_protocol_lock.yaml` (`version: 2`)
 - **Final protocol lock file SHA-256** `e6e6eb6a38a76eecc98c37a5ae27feb33ed2f7b71581a8735f28b8f0f3aea950`
 - **Final protocol canonical hash** `899d39077e1411120a5357b2094114002a2733d373a06ff335c5b86d1ad0af90`
@@ -24,7 +26,8 @@ tracked Git LFS pointer at `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip
 - **Development lock canonical hash** `6be55e736b1a8f037b62bed0e8c76ba6815f1ceb1743009eb4a0fcc7e3efb828`
 - **Held-out lock file SHA-256** `54c2fed48b895bf079a66a5bf10383dab596014341c2021e1ffcb02b3dcccd6f`
 - **Held-out lock canonical hash** `ae50615446d36f291498235383fd392b40f8c43fc03c72837eb058333777207c`
-- **Results archive** `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip` (verify SHA-256 & byte size via the GitHub Release digest and Git LFS pointer)
+- **Results archive** `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip` (`252,669,876` bytes, SHA-256 `bf879060c8116aa7e36a435a5567ddee8fcc27866baf19a8e6400b353ea92054`)
+- **Package manifest (`PACKAGE_MANIFEST.json`) canonical SHA-256** `3e17e8bd7380ae965107421ad6f0ac3d184d44362bc6227eedb5b055ae894d51` (`944` manifest files / `945` ZIP entries)
 - **Development stress summary SHA-256** `7c54f0a0228406c6ed3d10e457f93797c402d53947ca849537636364fc128172`
 - **Development paired intervals SHA-256** `3cec107ec83827a659ca6e35e9b7f94b30a2de2c378ec7e94aba52a16d9fa52d`
 - **Development receipt audit SHA-256** `bce852f028b88b273c435e9f09682f934885c14e5f711dae7586a774fa532556`
@@ -114,7 +117,7 @@ matched rows, 0 manifest mismatches, `0.0` max absolute TDA primary delta):
 Held-out acceptance uses the explicit `change_or_safe_rejection` policy
 (`post_diagnostic_repair: true`). Because this rule was introduced after
 diagnosing the earlier held-out run, it is documented as a post-diagnostic
-protocol repair rather than a preregistered confirmation. Four statistical
+protocol repair rather than a preregistered confirmation. Five statistical
 qualifications apply to the held-out non-inferiority result (`max Holm p = 0.00015`):
 
 1. **Active vs zero-update safe-rejection families**: 10 of the 16 families (50

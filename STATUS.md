@@ -1,6 +1,6 @@
 # Project status
 
-Updated 2026-12-23 (`v0.2.0-final`).
+Updated 2026-12-26 (`v0.2.0-final` published & workspace cleaned).
 
 ## Current protocol state (`v0.2.0-final`)
 
@@ -70,8 +70,29 @@ development and held-out evidence matrices from a clean working tree
   - Final protocol lock (`configs/final_protocol_lock.yaml`, `version: 2`):
     canonical hash `899d39077e1411120a5357b2094114002a2733d373a06ff335c5b86d1ad0af90`,
     file SHA-256 `e6e6eb6a38a76eecc98c37a5ae27feb33ed2f7b71581a8735f28b8f0f3aea950`.
-  - Release package: `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip`
-    (verified against GitHub Release digest and Git LFS pointer).
+  - Release package & live GitHub release (`id 495931702`, published
+    `2026-12-24T10:08:34Z`): annotated tag `v0.2.0-final`
+    (`d34cf1e702c10557a33634eacf3bd337c8904407` -> commit
+    `89ba93ccdb3a3b00c3f52ad2a9a54d4a3d3570bb`, `draft: false`,
+    `prerelease: false`), archive
+    `artifacts/final_results_v0.2.0_scale4_2026-12-23.zip` (`252,669,876` bytes,
+    SHA-256 `bf879060c8116aa7e36a435a5567ddee8fcc27866baf19a8e6400b353ea92054`),
+    `PACKAGE_MANIFEST.json` canonical SHA-256
+    `3e17e8bd7380ae965107421ad6f0ac3d184d44362bc6227eedb5b055ae894d51` (`944`
+    manifest files / `945` ZIP entries), public download HTTP `200`, and
+    `git lfs fsck` OK. Branch `main` carries post-release documentation updates
+    ahead of the frozen `v0.2.0-final` tag.
+  - Local workspace cleanup (`2026-12-26`): reclaimed ~`101.30 GB` (`112.42 GB`
+    -> `11.12 GB`) by removing temporary clean-room/audit sandboxes, `.cache/uv`,
+    superseded `v0.1` encode caches, redundant unpacked `artifacts/final_results_*/`
+    directories, debug/aborted/exploratory `results/` runs and logs, misplaced
+    `data/oxford_iiit_pet/`, unused `data/raw/caltech101/`, and tool/bytecode
+    caches while keeping `.venv`, `.cache/{open_clip, heldout_pool_encodes_v0.2.0,
+    stress_pool_encodes_v0.2.0}`, `data/raw/{oxford_iiit_pet, cifar10, eurosat}`,
+    both tracked Git LFS `.zip` archives, and all 34 canonical
+    `final_protocol_lock.yaml` artifacts (post-cleanup `36 passed` pytest, Ruff
+    clean, `verify_release_integrity --verify-final-lock` 0 failures, `git status`
+    clean, `git lfs fsck` OK).
   - Unit tests & lint: **36 passing pytest tests** in the full repository /
     unpacked release package (**35 passed, 1 skipped** in a source-only
     checkout without `results/`), and Ruff clean.
