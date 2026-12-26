@@ -34,3 +34,13 @@ def test_prepared_v04_heldout_lock_verifies_and_remains_closed() -> None:
     assert manifest["heldout_count"] == 5000
     assert manifest["calibration_overlap_count"] == 0
     assert manifest["development_target_overlap_count"] == 0
+
+
+@pytest.mark.skipif(
+    not all(path.exists() for path in ARTIFACT_ROOTS),
+    reason="v0.4 held-out source artifacts are not materialized in this checkout",
+)
+def test_prepared_v04_heldout_lock_refuses_execution() -> None:
+    lock = loaded_yaml(LOCK_PATH)
+    with pytest.raises(ValueError, match="evaluation is closed"):
+        verify_v04_heldout_lock(lock, root=ROOT, lock_path=LOCK_PATH, require_locked=True)
