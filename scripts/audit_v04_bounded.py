@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
 from pathlib import Path
@@ -71,6 +72,40 @@ def main() -> int:
         run_manifest = {}
         _check(checks, "run_manifest_parse", False, str(error))
         errors.append(f"run manifest: {error}")
+
+    summary_path = receipts_root / "summary.csv"
+    summary_errors: list[str] = []
+    try:
+        with summary_path.open(newline="", encoding="utf-8") as handle:
+            summary_rows = list(csv.DictReader(handle))
+        required_summary_fields = {
+            "method",
+            "scenario",
+            "contamination",
+            "ood_source",
+            "stream_order",
+            "seed",
+            "accuracy",
+            "updated_ood_count",
+            "accepted_ood_count",
+        }
+        actual_fields = set(summary_rows[0]) if summary_rows else set()
+        if not required_summary_fields.issubset(actual_fields):
+            summary_errors.append(
+                f"summary.csv is missing fields {sorted(required_summary_fields - actual_fields)}"
+            )
+    except (OSError, csv.Error, ValueError) as error:
+        summary_rows = []
+        summary_errors.append(str(error))
+    _check(
+        checks,
+        "summary_completeness",
+        not summary_errors and len(summary_rows) == len(records),
+        f"summary rows={len(summary_rows)}, receipt rows={len(records)}",
+    )
+    errors.extend(summary_errors)
+    if len(summary_rows) != len(records):
+        errors.append("summary.csv row count does not match receipt count")
 
     expected_seeds = tuple(int(seed) for seed in run_manifest.get("seeds", [17, 23]))
     expected_orders = tuple(str(order) for order in run_manifest.get("orders", ["random", "dirichlet"]))

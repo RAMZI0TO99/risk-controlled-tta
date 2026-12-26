@@ -498,6 +498,7 @@ def main() -> int:
     summary_fields = [
         "method",
         "scenario",
+        "contamination",
         "ood_source",
         "stream_order",
         "seed",
@@ -509,6 +510,10 @@ def main() -> int:
         "brier",
         "updated_ood_count",
         "accepted_ood_count",
+        "rejected_known_count",
+        "rejected_ood_count",
+        "known_prediction_change_rate",
+        "ood_prediction_change_rate",
         "ood_cache_occupancy",
         "final_prototype_drift",
     ]
@@ -520,6 +525,7 @@ def main() -> int:
             {
                 "method": record["method"],
                 "scenario": record["scenario"],
+                "contamination": record["contamination"],
                 "ood_source": record["ood_source"] or "",
                 "stream_order": record["stream_order"],
                 "seed": record["seed"],
@@ -531,6 +537,10 @@ def main() -> int:
                 "brier": metrics.get("brier"),
                 "updated_ood_count": actions.get("updated_ood_count", 0),
                 "accepted_ood_count": actions.get("accepted_ood_count", 0),
+                "rejected_known_count": actions.get("rejected_known_count", 0),
+                "rejected_ood_count": actions.get("rejected_ood_count", 0),
+                "known_prediction_change_rate": actions.get("known_prediction_change_rate", 0.0),
+                "ood_prediction_change_rate": actions.get("ood_prediction_change_rate", 0.0),
                 "ood_cache_occupancy": actions.get("ood_cache_occupancy", 0),
                 "final_prototype_drift": metrics.get("final_prototype_drift", 0.0),
             }
@@ -552,6 +562,7 @@ def main() -> int:
         "known_dataset": KNOWN_DATASET,
         "scenarios": list(scenario_names),
         "ood_sources": list(OOD_SOURCES),
+        "contamination_levels": ["clean", "ood_05", "ood_10", "ood_20"],
         "seeds": [int(seed) for seed in args.seeds],
         "orders": list(args.orders),
         "target_limit": target_limit,
