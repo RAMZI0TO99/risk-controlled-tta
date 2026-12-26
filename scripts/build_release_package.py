@@ -25,6 +25,7 @@ ROOT_FILES = (
     "REPRODUCE.md",
     "STATUS.md",
     "V0.2.1_MAINTENANCE.md",
+    "V0.3.0_BOUNDED_MATRIX.md",
     "V0.3.0_BOOTSTRAP.md",
     "pyproject.toml",
     "uv.lock",

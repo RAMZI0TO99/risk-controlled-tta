@@ -7,6 +7,7 @@ import pytest
 import yaml
 
 from rctta.provenance import file_sha256
+from rctta.v03_datasets import load_v03_dataset
 from rctta.v03_protocol import validate_fixed_splits
 
 ROOT = Path(__file__).parents[1]
@@ -24,6 +25,30 @@ def test_locked_splits_are_independent_of_all_stream_seeds() -> None:
     )
     assert len(results) == 3
     assert all(item["stream_seeds"] == [17, 23, 29, 31, 37] for item in results)
+
+
+def test_v03_corruption_suite_and_bounded_config_are_locked() -> None:
+    lock = yaml.safe_load(
+        (ROOT / "configs" / "v0.3.0_protocol_lock.yaml").read_text(encoding="utf-8")
+    )
+    suite = lock["protocol"]["heldout_corruption_suite"]
+    assert suite["scenarios"] == [
+        "clean",
+        "blur_s5",
+        "noise_s5",
+        "jpeg_s5",
+        "low_light_s5",
+    ]
+    assert suite["ood_source"] == "cifar100"
+    config_path = ROOT / "configs" / "v0.3.0_bounded.yaml"
+    assert file_sha256(config_path) == lock["bootstrap"]["evaluation_config"]["sha256"]
+
+
+def test_cifar100_adapter_uses_locked_prompt_order() -> None:
+    info = load_v03_dataset("cifar100", ROOT / "data" / "raw", None, download=False)
+    assert len(info.labels) == 10000
+    assert len(info.class_names) == 100
+    assert info.class_names[1] == "aquarium fish"
 
 
 def test_split_contract_rejects_stream_specific_manifest(tmp_path: Path) -> None:

@@ -60,8 +60,7 @@ bootstrap:
       - cifar-10-batches-py/test_batch
   - id: cifar100_python_archive
     role: dataset_archive
-    required: false
-    required_for: heldout_matrix
+    required: true
     source_filename: cifar-100-python.tar.gz
     relative_path: data/raw/cifar100/cifar-100-python.tar.gz
     size_bytes: 169001437
@@ -74,6 +73,9 @@ bootstrap:
       - cifar-100-python/meta
       - cifar-100-python/test
       - cifar-100-python/train
+  evaluation_config:
+    path: configs/v0.3.0_bounded.yaml
+    sha256: cfb92f02edd5848492b04456cfd4b9ec85fff14e9f288ea6a07ef2d34090fd9e
 protocol:
   frozen_parent_receipts: true
   stream_contract:
@@ -96,10 +98,10 @@ protocol:
   absolute_paths_forbidden_in_lock: true
   bootstrap_manifest_required: true
   next_evaluation_requirements:
-  - fixed_splits_and_prompt_mappings
-  - true_dirichlet_slot_generation
+  - materialized_cifar100_archive
   - heldout_corruption_suite
-  - third_ood_source
+  - bounded_development_matrix
+  - receipt_audit_before_heldout
   ood_sources:
     known_sources:
     - oxford_iiit_pet
@@ -109,8 +111,29 @@ protocol:
       dataset: cifar100
       artifact_id: cifar100_python_archive
       class_count: 100
-      status: locked_pending_local_materialization
+      status: materialized_verified
       role: heldout_ood
+  heldout_corruption_suite:
+    source_dataset: eurosat
+    source_split_manifest: configs/splits/eurosat_heldout_split.json
+    corruption_severity: 5
+    corruptions:
+    - blur
+    - noise
+    - jpeg
+    - low_light
+    scenarios:
+    - clean
+    - blur_s5
+    - noise_s5
+    - jpeg_s5
+    - low_light_s5
+    ood_source: cifar100
+    ood_contamination_levels:
+    - 0.05
+    - 0.1
+    - 0.2
+    target_label_policy: evaluation_only
 provenance:
   schema_version: 1
   code_files:
@@ -120,5 +143,6 @@ provenance:
   - src/rctta/streams.py
   - src/rctta/v03_datasets.py
   - src/rctta/v03_protocol.py
-  code_sha256: 54e04993ce3e5b83a8d6d45737cf5bc70dfa5a975c3729dae94904208be8492b
-  lock_sha256: 977ac17d3554c14deff28fb8e89c785ef738e7d5725dd55052916d24db4df7f5
+  - scripts/run_v03_bounded_matrix.py
+  code_sha256: 5b219ee5e5246f99ced04accf6e6d213a2d3307889be96088fdeaf69e962bd8e
+  lock_sha256: 9fcc399a0ad1dbbff6db4ab69b5627ebb28348feaa1e479c05bc5201e9064bd4

@@ -285,6 +285,14 @@ def bootstrap(
     except (OSError, KeyError, TypeError, ValueError) as error:
         raise BootstrapError(f"invalid fixed split contract: {error}") from error
 
+    evaluation_config = bootstrap_config.get("evaluation_config")
+    if isinstance(evaluation_config, dict):
+        evaluation_path = _safe_relative_path(
+            workspace, str(evaluation_config["path"]), label="evaluation config"
+        )
+        if file_sha256(evaluation_path) != str(evaluation_config["sha256"]):
+            raise BootstrapError(f"evaluation config hash mismatch: {evaluation_path}")
+
     parent = bootstrap_config.get("parent_protocol_lock")
     if isinstance(parent, dict):
         parent_path = _safe_relative_path(
@@ -368,6 +376,11 @@ def bootstrap(
         "fixed_splits": split_results,
         "artifacts": results,
     }
+    if isinstance(evaluation_config, dict):
+        manifest["evaluation_config"] = {
+            "path": str(evaluation_config["path"]).replace("\\", "/"),
+            "sha256": str(evaluation_config["sha256"]),
+        }
     if isinstance(prompt_mapping, dict):
         manifest["prompt_mapping"] = {
             "path": str(prompt_mapping["path"]).replace("\\", "/"),
