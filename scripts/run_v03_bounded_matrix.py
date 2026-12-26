@@ -167,6 +167,8 @@ def main() -> int:
     config = load_config(args.config)
     root = Path(__file__).parents[1]
     lock, corruption_suite = load_protocol_contract(root, args.protocol_lock, args.config)
+    config_path = args.config if args.config.is_absolute() else root / args.config
+    config_digest = file_sha256(config_path)
     output = args.output if args.output.is_absolute() else root / args.output
     output.mkdir(parents=True, exist_ok=True)
     split_seed = int(config["datasets"]["split_seed"])
@@ -364,6 +366,7 @@ def main() -> int:
                             {
                                 "dataset": dataset_name,
                                 "protocol_lock_sha256": lock["provenance"]["lock_sha256"],
+                                "config_sha256": config_digest,
                                 "ood_source": ood_name,
                                 "scenario": scenario,
                                 "contamination": contamination,
@@ -453,6 +456,23 @@ def main() -> int:
         writer.writeheader()
         writer.writerows(records)
     (output / "summary.json").write_text(json.dumps(records, indent=2) + "\n", encoding="utf-8")
+    receipt_dir = output / "receipts"
+    receipt_dir.mkdir(parents=True, exist_ok=True)
+    receipt_records: list[dict[str, object]] = []
+    for record in records:
+        receipt = {
+            "schema_version": 1,
+            "evaluation_phase": "development",
+            **record,
+        }
+        receipt_records.append(receipt)
+        receipt_path = receipt_dir / (
+            f"{record['dataset']}__{record['scenario']}__{record['contamination']}__"
+            f"{record['stream_order']}__seed{record['seed']}.json"
+        )
+        receipt_path.write_text(
+            json.dumps(receipt, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
     ood_artifact = next(
         item
         for item in lock["bootstrap"]["external_artifacts"]
@@ -463,9 +483,7 @@ def main() -> int:
         "status": "pass",
         "protocol_lock_sha256": lock["provenance"]["lock_sha256"],
         "config_path": Path(args.config).as_posix(),
-        "config_sha256": file_sha256(
-            args.config if args.config.is_absolute() else root / args.config
-        ),
+        "config_sha256": config_digest,
         "known_datasets": list(args.datasets),
         "ood_source": corruption_suite["ood_source"],
         "scenarios": list(scenario_names),
@@ -476,6 +494,8 @@ def main() -> int:
         "ood_limit": ood_limit,
         "row_count": len(records),
         "row_digest": canonical_hash(records),
+        "receipt_count": len(receipt_records),
+        "receipt_digest": canonical_hash(receipt_records),
         "ood_artifact": {
             "id": ood_artifact["id"],
             "relative_path": ood_artifact["relative_path"],

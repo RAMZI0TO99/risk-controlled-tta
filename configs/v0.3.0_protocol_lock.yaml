@@ -144,5 +144,6 @@ provenance:
   - src/rctta/v03_datasets.py
   - src/rctta/v03_protocol.py
   - scripts/run_v03_bounded_matrix.py
-  code_sha256: 5b219ee5e5246f99ced04accf6e6d213a2d3307889be96088fdeaf69e962bd8e
-  lock_sha256: 9fcc399a0ad1dbbff6db4ab69b5627ebb28348feaa1e479c05bc5201e9064bd4
+  - scripts/audit_v03_bounded.py
+  code_sha256: 6a509465b1237267b44c860b6df7d3d3c952b8963885c7a95213ea301106e066
+  lock_sha256: 3c9e005ed7eb0bfeb9aaa10d8cb108b7036bfa53ecba5786d9b6f3477f5876cb

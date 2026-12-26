@@ -61,8 +61,8 @@ The v0.3.0 cycle has started on the `codex/v0.3.0-bootstrap` branch. The new
 hash-verified, relative-path based, and reproducible from a clean checkout.
 The bootstrap procedure and current verification are documented in
 `V0.3.0_BOOTSTRAP.md`. The bounded CIFAR-100 development run is documented in
-`V0.3.0_BOUNDED_MATRIX.md`. The v0.2.1 tag and its frozen evidence remain
-unchanged.
+`V0.3.0_BOUNDED_MATRIX.md`, including its 160-receipt audit. The v0.2.1 tag
+and its frozen evidence remain unchanged.
 
 ## Verified results (`v0.2.0-final`)
 

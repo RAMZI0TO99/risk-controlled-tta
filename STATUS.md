@@ -10,7 +10,7 @@ contract in `configs/v0.3.0_protocol_lock.yaml` and the fail-closed external
 input materializer in `scripts/bootstrap_clean_room.py`.
 
 - The v0.3 lock canonical SHA-256 is
-  `9fcc399a0ad1dbbff6db4ab69b5627ebb28348feaa1e479c05bc5201e9064bd4`.
+  `3c9e005ed7eb0bfeb9aaa10d8cb108b7036bfa53ecba5786d9b6f3477f5876cb`.
 - The bootstrap verifies the pinned OpenCLIP model, CIFAR-10 archive, and
   materialized CIFAR-100 archive by size and SHA-256.
 - Network download requires an explicit `--download` flag.
@@ -18,8 +18,9 @@ input materializer in `scripts/bootstrap_clean_room.py`.
   tar members.
 - The bootstrap replay passes with all three external inputs. Prompt mappings,
   fixed split hashes, five stream seeds, and true Dirichlet alpha sensitivity
-  are covered by tests. The bounded v0.3 matrix produced 160 rows with zero
-  gated OOD updates.
+  are covered by tests. The bounded v0.3 matrix produced 160 receipts with
+  zero gated OOD updates, and its 14-check receipt audit passed with zero
+  errors.
 - The v0.2.1 tag, final protocol lock, and 400 receipt matrix remain frozen.
 
 The procedure and current limitations are recorded in
