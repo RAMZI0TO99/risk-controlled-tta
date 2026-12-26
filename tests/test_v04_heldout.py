@@ -8,19 +8,12 @@ import pytest
 from rctta.provenance import loaded_yaml
 from rctta.v04_heldout import heldout_lock_hash, verify_v04_heldout_lock
 from scripts.run_v04_heldout import _development_reserved_indices, _heldout_selection_indices
+from tests._artifact_guards import v04_source_artifacts_materialized
 
 ROOT = Path(__file__).parents[1]
 LOCK_PATH = ROOT / "configs" / "v0.4.0_heldout_lock.yaml"
-ARTIFACT_ROOTS = (
-    ROOT / "data" / "raw" / "cifar100" / "cifar-100-python.tar.gz",
-    ROOT / "data" / "raw" / "eurosat",
-    ROOT / "data" / "raw" / "oxford_iiit_pet",
-    ROOT / "data" / "raw" / "cifar10",
-)
-
-
 @pytest.mark.skipif(
-    not all(path.exists() for path in ARTIFACT_ROOTS),
+    not v04_source_artifacts_materialized(ROOT),
     reason="v0.4 held-out source artifacts are not materialized in this checkout",
 )
 def test_prepared_v04_heldout_lock_verifies_and_remains_closed() -> None:
@@ -38,7 +31,7 @@ def test_prepared_v04_heldout_lock_verifies_and_remains_closed() -> None:
 
 
 @pytest.mark.skipif(
-    not all(path.exists() for path in ARTIFACT_ROOTS),
+    not v04_source_artifacts_materialized(ROOT),
     reason="v0.4 held-out source artifacts are not materialized in this checkout",
 )
 def test_prepared_v04_heldout_lock_refuses_execution() -> None:
