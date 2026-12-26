@@ -630,7 +630,7 @@ file SHA is
 
 The held-out lock is
 `configs/v0.4.0_heldout_lock.yaml` with lock SHA
-`0828250cf041887fb7101ebe7befec2e14cce83ac1df859d65c55bcc985f47ed`. It
+`d72ec56ff6b88a27efcb9da66f8f9818d08d574aaa8c8cdc008b16baf64cc60a`. It
 binds the v0.4 development lock, prompt mapping, both split manifests, the
 three OOD pool sources, the CIFAR-100 archive, and the held-out evaluator.
 Its status is `prepared` and `evaluation_allowed` is `false`.
