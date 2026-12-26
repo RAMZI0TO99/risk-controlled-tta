@@ -7,6 +7,7 @@ import pytest
 
 from rctta.provenance import loaded_yaml
 from rctta.v04_heldout import heldout_lock_hash, verify_v04_heldout_lock
+from scripts.run_v04_heldout import _development_reserved_indices, _heldout_selection_indices
 
 ROOT = Path(__file__).parents[1]
 LOCK_PATH = ROOT / "configs" / "v0.4.0_heldout_lock.yaml"
@@ -44,3 +45,10 @@ def test_prepared_v04_heldout_lock_refuses_execution() -> None:
     lock = loaded_yaml(LOCK_PATH)
     with pytest.raises(ValueError, match="evaluation is closed"):
         verify_v04_heldout_lock(lock, root=ROOT, lock_path=LOCK_PATH, require_locked=True)
+
+
+def test_heldout_ood_selection_excludes_development_reservation() -> None:
+    reserved = _development_reserved_indices(10_000, 128)
+    selected = _heldout_selection_indices(10_000, 5_000, 0.20, 17, 1_000_000, reserved)
+    assert len(selected) == 1_250
+    assert reserved.isdisjoint(int(index) for index in selected)

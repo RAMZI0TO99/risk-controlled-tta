@@ -75,4 +75,5 @@ heldout:
   target_split_manifest: configs/splits/cifar100_heldout_split.json
   target_split_role: unused_partition_from_development_manifest
   ood_selection_seed_offset: 1000000
-  ood_selection_method: numpy.default_rng(seed * 1000 + round(level * 100) + offset).permutation(source_count)[:ceil(level/(1-level)*known_count)]
+  development_reservation_known_count: 128
+  ood_selection_method: exclude the locked development reservation, then apply numpy.default_rng(seed * 1000 + round(level * 100) + offset) to the remaining source indices

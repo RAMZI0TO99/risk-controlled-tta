@@ -76,13 +76,30 @@ def _heldout_selection_indices(
     level: float,
     seed: int,
     offset: int,
+    development_reserved: set[int],
 ) -> np.ndarray:
     required = math.ceil(level / (1.0 - level) * known_count)
-    if required > source_count:
-        raise ValueError(f"held-out OOD source has {source_count} items but {required} are required")
+    candidates = np.asarray(
+        sorted(set(range(source_count)).difference(development_reserved)), dtype=np.int64
+    )
+    if required > len(candidates):
+        raise ValueError(
+            f"held-out OOD source has {len(candidates)} unreserved items but {required} are required"
+        )
     selection_seed = int(seed * 1000 + round(level * 100) + offset)
     rng = np.random.default_rng(selection_seed)
-    return np.asarray(rng.permutation(source_count)[:required], dtype=np.int64)
+    return candidates[rng.permutation(len(candidates))[:required]]
+
+
+def _development_reserved_indices(source_count: int, known_count: int) -> set[int]:
+    reserved: set[int] = set()
+    for seed in (17, 23, 29, 31, 37):
+        for level in CONTAMINATION_LEVELS:
+            count = math.ceil(level / (1.0 - level) * known_count)
+            selection_seed = int(seed * 1000 + round(level * 100))
+            rng = np.random.default_rng(selection_seed)
+            reserved.update(int(index) for index in rng.permutation(source_count)[:count])
+    return reserved
 
 
 def _selection_manifest(
@@ -93,6 +110,7 @@ def _selection_manifest(
     level: float,
     seed: int,
     offset: int,
+    development_reserved_count: int,
     indices: np.ndarray,
 ) -> dict[str, Any]:
     payload: dict[str, Any] = {
@@ -108,6 +126,7 @@ def _selection_manifest(
         "stream_seed": int(seed),
         "selection_seed": int(seed * 1000 + round(level * 100) + offset),
         "selection_seed_offset": int(offset),
+        "development_reserved_count": int(development_reserved_count),
         "selected_indices": np.asarray(indices, dtype=np.int64).tolist(),
     }
     payload["manifest_sha256"] = canonical_hash(payload)
@@ -217,6 +236,7 @@ def main() -> int:
     source_manifest_path = root / lock["heldout"]["ood_pool_manifests"][0]
     source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
     offset = int(config["heldout"]["ood_selection_seed_offset"])
+    development_known_count = int(config["heldout"]["development_reservation_known_count"])
     source_infos: dict[str, Any] = {}
     source_indices: dict[str, set[int]] = {}
     selections: dict[tuple[str, int, float], dict[str, Any]] = {}
@@ -227,10 +247,18 @@ def main() -> int:
         )
         source_entry = next(item for item in source_manifest["sources"] if item["dataset"] == source_name)
         source_indices[source_name] = set()
+        development_reserved = _development_reserved_indices(
+            len(source_infos[source_name].labels), development_known_count
+        )
         for seed in lock["seeds"]:
             for level in CONTAMINATION_LEVELS:
                 selected = _heldout_selection_indices(
-                    len(source_infos[source_name].labels), len(target_indices), level, int(seed), offset
+                    len(source_infos[source_name].labels),
+                    len(target_indices),
+                    level,
+                    int(seed),
+                    offset,
+                    development_reserved,
                 )
                 manifest = _selection_manifest(
                     source_name,
@@ -240,6 +268,7 @@ def main() -> int:
                     level,
                     int(seed),
                     offset,
+                    len(development_reserved),
                     selected,
                 )
                 path = selection_dir / f"{source_name}__ood_{int(level * 100):02d}__seed{seed}.json"

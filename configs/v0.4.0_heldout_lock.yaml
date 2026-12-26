@@ -85,6 +85,7 @@ heldout:
   - configs/ood_pools/v0.4.0_ood_sources.json
   ood_selection_seed_offset: 1000000
   evaluation_allowed: false
+  development_reservation_known_count: 128
 acceptance:
   method: gated
   metrics:
@@ -111,8 +112,8 @@ multiplicity:
 provenance:
   schema_version: 1
   config_path: configs/v0.4.0_heldout.yaml
-  config_sha256: a14672bf7cd8feb85973adbbde2305a71433b5b9a09015feca92371026b6cd8a
-  config_file_sha256: b80a2ec05aa4b29d075b0c01d05d21b4788e0d64ad18370be28726b4a4086765
+  config_sha256: da9cbc60c44d82388d7856ad673ca48e21cef1950efa20333626e6e0f9021d74
+  config_file_sha256: 94bf195d4c3275ab475bb4999cd617861e8a03c3a6e5967b05e1d6ce5c0a2c6e
   code_files:
   - scripts/build_cifar100_heldout_split.py
   - scripts/run_v04_heldout.py
@@ -134,7 +135,7 @@ provenance:
   - src/rctta/v04_heldout.py
   - src/rctta/v04_ood.py
   - src/rctta/v04_protocol.py
-  code_sha256: e02c7eee374d0934d35f2cc81673ea87e909a23d803e1b4293ad4cb81b7d7d3e
+  code_sha256: ecca6002e295abf889ac07ace3f6939c5716caa3c246b9608f5263d5646f036d
   split_manifests:
     configs/splits/cifar100_split.json: 47933ee622e57f7922e099feaa1cae73174e03e703a0120a620103a53d95f564
     configs/splits/cifar100_heldout_split.json: 7b20785f6530f27b364ffe0203b019a27ef0f49207957d400e812e835a79138b
@@ -142,4 +143,4 @@ provenance:
     configs/ood_pools/v0.4.0_ood_sources.json: a20052030bc4b32035d796b4e8071b4cce739c57a6c4369cb6004bce512dc7e8
   artifacts:
     data/raw/cifar100/cifar-100-python.tar.gz: 85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7
-  lock_sha256: 0828250cf041887fb7101ebe7befec2e14cce83ac1df859d65c55bcc985f47ed
+  lock_sha256: d72ec56ff6b88a27efcb9da66f8f9818d08d574aaa8c8cdc008b16baf64cc60a

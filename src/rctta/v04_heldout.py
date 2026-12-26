@@ -112,6 +112,10 @@ def verify_v04_heldout_lock(
         raise ValueError("v0.4 held-out scenario contract is incorrect")
     if heldout.get("ood_sources") != ["eurosat", "oxford_iiit_pet", "cifar10"]:
         raise ValueError("v0.4 held-out OOD source contract is incorrect")
+    if int(heldout.get("development_reservation_known_count", -1)) != 128:
+        raise ValueError("v0.4 held-out development reservation count is incorrect")
+    if int(heldout.get("ood_selection_seed_offset", -1)) != 1_000_000:
+        raise ValueError("v0.4 held-out OOD selection offset is incorrect")
     if heldout.get("evaluation_allowed") not in {False, True}:
         raise ValueError("v0.4 held-out evaluation_allowed must be explicit")
 
