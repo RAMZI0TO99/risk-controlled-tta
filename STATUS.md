@@ -1,11 +1,12 @@
 # Project status
 
-Updated 2026-12-26 (`v0.2.1` published; v0.3.0 cycle started).
+Updated 2026-12-26 (`v0.3.1` published and live-audited).
 
-## v0.3.0 cycle in progress
+## v0.3 protocol cycle and v0.3.1 maintenance release
 
-The v0.3.0 protocol and reproducibility cycle has started on
-`codex/v0.3.0-bootstrap`. The first slice adds the relative-path bootstrap
+The v0.3.0 protocol and reproducibility cycle completed its held-out evidence
+slice on `codex/v0.3.0-bootstrap`, followed by the v0.3.1 maintenance release
+on `codex/v0.3.1-maintenance`. The first slice adds the relative-path bootstrap
 contract in `configs/v0.3.0_protocol_lock.yaml` and the fail-closed external
 input materializer in `scripts/bootstrap_clean_room.py`.
 
@@ -34,6 +35,19 @@ input materializer in `scripts/bootstrap_clean_room.py`.
   occupancy are zero in every row, with maximum prototype drift `0.00376696`.
 - The held-out commands, artifact digests, and limitations are recorded in
   `V0.3.0_HELDOUT.md`.
+- The v0.3.1 maintenance lock is
+  `configs/v0.3.1_heldout_lock.yaml` with canonical SHA-256
+  `2b742ac0e3573ecbf84ef8990ceccdc1a6eb21356ed708cae36e8850a4531f2f`.
+- The v0.3.1 release archive is
+  `v0.3.1_heldout_cifar100_maintenance_2026-12-26.zip` with SHA-256
+  `738442f55c9ec35af4781c1720db663a9700b4d50b5c8d33501df93af91fc79c` and
+  size `643216817` bytes.
+- The public asset replay passes its manifest check, held-out audit, five
+  protocol tests, Ruff, `uv lock --check`, and Git LFS verification. The live
+  Phase 2 report is `PHASE2_LIVE_AUDIT_v0.3.1.md`.
+- The receipts and metrics are retained from the original generating commit
+  `6df9c3087a70dbedbffcd1a9c72b484ef09861b7`. v0.3.1 is a packaging and
+  provenance maintenance release, with no new model evaluation.
 - The v0.2.1 tag, final protocol lock, and 400 receipt matrix remain frozen.
 
 The procedure and current limitations are recorded in
@@ -566,9 +580,11 @@ resamples. The regenerated intervals are in
 
 ## Next actions
 
-1. Treat the clean and stress matrices as exploratory diagnostics, not final
-   risk-control evidence.
-2. Execute the repair sequence in `AUDIT.md` and rerun development checks.
-3. Add a held-out corruption suite or a third OOD source only after the new
-   audit passes without high-severity findings.
+1. Review and merge `codex/v0.3.1-maintenance` into `main` if the maintenance
+   documentation should become part of the default branch. The published
+   `v0.3.1` tag and asset remain immutable.
+2. Keep v0.3.1 as the reproducibility baseline while defining the v0.4
+   development question, data contract, and acceptance criteria.
+3. Do not start another held-out evaluation until its development lock,
+   receipt audit, and external review scope are recorded.
 
