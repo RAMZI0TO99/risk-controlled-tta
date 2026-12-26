@@ -1,8 +1,39 @@
 # Receipt and protocol audit
 
-Updated 2026-12-26 (`v0.2.0-final` published & post-publication verified).
+Updated 2026-12-26 (`v0.3.1` published, live-audited, and integrated into `main`).
 
-## Current verdict (`v0.2.0-final`)
+## Current verdict (`v0.3.1`)
+
+The v0.3 protocol cycle completed its CIFAR-100 held-out evidence slice and
+the v0.3.1 maintenance release. The current release record is
+`PHASE2_LIVE_AUDIT_v0.3.1.md` and the public package is
+`v0.3.1_heldout_cifar100_maintenance_2026-12-26.zip`.
+
+- **Held-out evidence** contains 80 receipts and 48 paired intervals from the
+  locked EuroSAT target pool, five stream seeds, four severity-5 corruption
+  families, and CIFAR-100 contamination scenarios.
+- **Held-out audit** passes all 8 checks with 0 errors. Gated OOD updates,
+  admissions, and cache occupancy are zero across every receipt.
+- **Maintenance lock** `configs/v0.3.1_heldout_lock.yaml` has canonical
+  SHA-256 `2b742ac0e3573ecbf84ef8990ceccdc1a6eb21356ed708cae36e8850a4531f2f`
+  and normalized code SHA-256
+  `88a0b2b04cd156433ccdc3b3eeb6995fc0dffd77f611f874ce24ca3153e7fd01`.
+- **Public asset replay** matches the GitHub size `643216817` bytes and
+  SHA-256 `738442f55c9ec35af4781c1720db663a9700b4d50b5c8d33501df93af91fc79c`.
+  The package manifest has canonical SHA-256
+  `bef0e8ea6ef26d0db16e814e14e46bf6171c92ebeb4c6076c1fbd6c266d7664c`.
+- **Clean-room checks** pass the manifest replay, five protocol tests, Ruff,
+  `uv lock --check`, and Git LFS verification. GitHub Actions also passes on
+  the merged `main` commit `bca576868caa473c4573ad7c0f9902b3594eedd3`.
+- **Evidence boundary** is explicit. The receipts retain generating commit
+  `6df9c3087a70dbedbffcd1a9c72b484ef09861b7`; v0.3.1 repairs packaging and
+  provenance and does not claim a new model evaluation.
+
+The earlier v0.2.0 and pre-v0.2 findings below remain historical records. They
+are retained to show the repair sequence and should not be read as active
+findings against the v0.3.1 package.
+
+## Historical verdict (`v0.2.0-final`)
 
 All `v0.2.0` protocol, telemetry, provenance, statistical, and licensing repairs
 are implemented on clean commit `d027a3b70687c217f55a6db780fa92e8f6f0b576`
