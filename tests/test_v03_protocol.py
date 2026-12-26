@@ -75,7 +75,7 @@ def test_v03_heldout_lock_binds_cifar100_and_five_seed_protocol() -> None:
     extracted = ROOT / "data" / "raw" / "cifar100" / "cifar-100-python" / "test"
     if not archive.is_file() or not extracted.is_file():
         pytest.skip("CIFAR-100 external artifact is not materialized in this checkout")
-    lock_path = ROOT / "configs" / "v0.3.0_heldout_lock.yaml"
+    lock_path = ROOT / "configs" / "v0.3.1_heldout_lock.yaml"
     lock = yaml.safe_load(lock_path.read_text(encoding="utf-8"))
     verify_v03_heldout_lock(
         lock,

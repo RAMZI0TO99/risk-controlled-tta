@@ -19,7 +19,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--receipts-root", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
     parser.add_argument("--paired-intervals", type=Path, required=True)
-    parser.add_argument("--lock", type=Path, default=Path("configs/v0.3.0_heldout_lock.yaml"))
+    parser.add_argument("--lock", type=Path, default=Path("configs/v0.3.1_heldout_lock.yaml"))
     parser.add_argument("--config", type=Path, default=Path("configs/v0.3.0_bounded.yaml"))
     parser.add_argument("--parent-lock", type=Path, default=Path("configs/v0.3.0_protocol_lock.yaml"))
     parser.add_argument("--output", type=Path, required=True)
