@@ -39,6 +39,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--config", type=Path, default=Path("configs/v0.4.0_heldout.yaml"))
     parser.add_argument("--lock", type=Path, default=Path("configs/v0.4.0_heldout_lock.yaml"))
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--preflight", action="store_true")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--num-workers", type=int, default=0)
@@ -133,7 +134,15 @@ def _selection_manifest(
     return payload
 
 
-def _load_contract(root: Path, config_path: Path, lock_path: Path, dry_run: bool) -> tuple[dict, dict]:
+def _load_contract(
+    root: Path,
+    config_path: Path,
+    lock_path: Path,
+    dry_run: bool,
+    preflight: bool = False,
+) -> tuple[dict, dict]:
+    if dry_run and preflight:
+        raise ValueError("--dry-run and --preflight cannot be combined")
     config_path = config_path if config_path.is_absolute() else root / config_path
     lock_path = lock_path if lock_path.is_absolute() else root / lock_path
     config = load_config(config_path)
@@ -142,7 +151,7 @@ def _load_contract(root: Path, config_path: Path, lock_path: Path, dry_run: bool
         lock,
         root=root,
         lock_path=lock_path,
-        require_locked=not dry_run,
+        require_locked=not dry_run and not preflight,
         verify_external_inputs=not dry_run,
     )
     if config_path.resolve() != (root / lock["provenance"]["config_path"]).resolve():
@@ -155,7 +164,7 @@ def main() -> int:
     root = Path(__file__).parents[1].resolve()
     config_path = args.config if args.config.is_absolute() else root / args.config
     lock_path = args.lock if args.lock.is_absolute() else root / args.lock
-    config, lock = _load_contract(root, config_path, lock_path, args.dry_run)
+    config, lock = _load_contract(root, config_path, lock_path, args.dry_run, args.preflight)
     lock_hash = heldout_lock_hash(lock)
     if args.dry_run:
         print(
@@ -165,6 +174,33 @@ def main() -> int:
                     "evaluation_allowed": lock["heldout"]["evaluation_allowed"],
                     "lock_sha256": lock_hash,
                     "target_count": lock["heldout"]["target_count"],
+                },
+                sort_keys=True,
+            )
+        )
+        return 0
+    if args.preflight:
+        expected_receipts = (
+            len(lock["datasets"])
+            * len(lock["seeds"])
+            * len(lock["stream_orders"])
+            * len(TARGET_SCENARIOS)
+            * (1 + len(OOD_SOURCES) * len(CONTAMINATION_LEVELS))
+            * 2
+        )
+        expected_selection_manifests = len(lock["seeds"]) * len(OOD_SOURCES) * len(CONTAMINATION_LEVELS)
+        print(
+            json.dumps(
+                {
+                    "status": "READY_TO_OPEN"
+                    if lock["status"] == "prepared" and lock["heldout"]["evaluation_allowed"] is False
+                    else "OPEN_LOCK_VERIFIED",
+                    "evaluation_allowed": lock["heldout"]["evaluation_allowed"],
+                    "external_inputs_verified": True,
+                    "lock_sha256": lock_hash,
+                    "target_count": lock["heldout"]["target_count"],
+                    "expected_receipts": expected_receipts,
+                    "expected_selection_manifests": expected_selection_manifests,
                 },
                 sort_keys=True,
             )

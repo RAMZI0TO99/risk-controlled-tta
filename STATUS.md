@@ -630,16 +630,17 @@ file SHA is
 
 The held-out lock is
 `configs/v0.4.0_heldout_lock.yaml` with lock SHA
-`ee7d424889ed2280ea627b22ce92b6de372a6e1078e0b0fde08eebcb26a6ea9e`. It
+`cd9b3252905bfcf0b20e33f0be47772865e2ef1bca241217deda4d41ac4719ba`. It
 binds the v0.4 development lock, prompt mapping, both split manifests, the
 three OOD pool sources, the CIFAR-100 archive, and the held-out evaluator.
 Its status is `prepared` and `evaluation_allowed` is `false`.
 
 `uv run python scripts/run_v04_heldout.py --dry-run` returns `CLOSED` without
-requiring external datasets. A normal held-out invocation fails closed before
-loading the model when its external inputs are absent. The held-out audit
-script also requires an explicitly opened lock. No held-out receipts have been
-generated.
+requiring external datasets. The `--preflight` path verifies all materialized
+external inputs and reports the expected matrix without loading the model or
+writing receipts. A normal held-out invocation fails closed before loading the
+model when its external inputs are absent. The held-out audit script also
+requires an explicitly opened lock. No held-out receipts have been generated.
 
 The OOD selection scopes are now documented in `V0.4_OOD_SELECTION.md`. The
 pool manifest's 3,500-item count is the full CIFAR-100 target partition. The
@@ -654,7 +655,7 @@ The v0.4 lock also received a line-ending repair documented in
 checkout, and the development lock SHA is
 `9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279`. The
 prepared held-out lock is
-`ee7d424889ed2280ea627b22ce92b6de372a6e1078e0b0fde08eebcb26a6ea9e` and
+`cd9b3252905bfcf0b20e33f0be47772865e2ef1bca241217deda4d41ac4719ba` and
 remains closed. Bounded receipts must be regenerated at the repaired commit.
 
 The held-out verifier now recomputes the locked target count, parent-file and

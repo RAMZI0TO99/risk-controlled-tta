@@ -32,6 +32,33 @@ def test_heldout_dry_run_does_not_require_external_sources() -> None:
     assert lock["heldout"]["evaluation_allowed"] is False
 
 
+def test_heldout_dry_run_and_preflight_are_mutually_exclusive() -> None:
+    with pytest.raises(ValueError, match="cannot be combined"):
+        _load_contract(
+            ROOT,
+            ROOT / "configs/v0.4.0_heldout.yaml",
+            LOCK_PATH,
+            True,
+            True,
+        )
+
+
+@pytest.mark.skipif(
+    not v04_source_artifacts_materialized(ROOT),
+    reason="v0.4 held-out source artifacts are not materialized in this checkout",
+)
+def test_heldout_preflight_verifies_external_inputs_without_opening_lock() -> None:
+    _config, lock = _load_contract(
+        ROOT,
+        ROOT / "configs/v0.4.0_heldout.yaml",
+        LOCK_PATH,
+        False,
+        True,
+    )
+    assert lock["status"] == "prepared"
+    assert lock["heldout"]["evaluation_allowed"] is False
+
+
 @pytest.mark.skipif(
     not v04_source_artifacts_materialized(ROOT),
     reason="v0.4 held-out source artifacts are not materialized in this checkout",
