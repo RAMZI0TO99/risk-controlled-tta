@@ -1,0 +1,116 @@
+version: 3
+status: locked
+protocol_name: risk-controlled-tta
+protocol_cycle: v0.3.0
+evaluation_phase: held_out
+parent_protocol_lock:
+  path: configs/v0.3.0_protocol_lock.yaml
+  file_sha256: e65013ef45541bb1bce03f40842032b275e27bf5127dd4d8686c68b069975796
+  canonical_lock_sha256: 3c9e005ed7eb0bfeb9aaa10d8cb108b7036bfa53ecba5786d9b6f3477f5876cb
+datasets:
+- eurosat
+methods:
+- gated
+stream_orders:
+- random
+- dirichlet
+seeds:
+- 41
+- 43
+- 47
+- 53
+- 59
+prompt_mapping:
+  path: configs/prompt_mappings.yaml
+  sha256: e9bdd88ba080529db6a915c2bc00911f0ed5419a782301581120c8c68911d8f8
+fixed_splits:
+- dataset: oxford_iiit_pet
+  path: configs/splits/oxford_iiit_pet_split.json
+  sha256: 7d88ff25739f7eca01ca320123fa1420763e6b8e9c9ff171b136c3728bb61470
+- dataset: eurosat
+  path: configs/splits/eurosat_split.json
+  sha256: 59bc6c3e0917cca262a7aab704a08b8a53fe3f8f92b6edc5677443a4c0661fb9
+- dataset: eurosat
+  path: configs/splits/eurosat_heldout_split.json
+  sha256: 75a58685841e108652072e15940f222348cb2d29ca690ef7d1c7a7d951c6ec38
+heldout:
+  source_split_manifest: configs/splits/eurosat_heldout_split.json
+  source_split_role: unused_partition_from_development_manifest
+  ood_source: cifar100
+  ood_source_status: materialized_verified
+  ood_source_artifact: data/raw/cifar100/cifar-100-python.tar.gz
+  ood_item_count: 10000
+  corruption_severity: 5
+  corruptions:
+  - blur
+  - noise
+  - jpeg
+  - low_light
+  ood_contamination_levels:
+  - 0.05
+  - 0.1
+  - 0.2
+  scenarios:
+  - clean
+  - blur_s5
+  - noise_s5
+  - jpeg_s5
+  - low_light_s5
+  - ood_05
+  - ood_10
+  - ood_20
+  target_label_policy: evaluation_only
+acceptance:
+  method: gated
+  metrics:
+    accuracy:
+      direction: maximize
+      margin: 0.01
+    ece:
+      direction: minimize
+      margin: 0.02
+    brier:
+      direction: minimize
+      margin: 0.02
+  max_ood_updates: 0
+  max_ood_admissions: 0
+  max_ood_cache_occupancy: 0
+  max_prototype_drift: 0.02
+  min_known_prediction_change_rate: 0.0001
+  prediction_change_policy: change_or_safe_rejection
+  safe_rejection_requires_no_ood: true
+multiplicity:
+  method: holm
+  alpha: 0.05
+  family: dataset_scenario_order
+provenance:
+  schema_version: 1
+  config_path: configs/v0.3.0_bounded.yaml
+  config_sha256: ec6deaf34fe8d0564d5ece93e06c480db58ceb39474f58ea9ccb71931d7fd105
+  config_file_sha256: cfb92f02edd5848492b04456cfd4b9ec85fff14e9f288ea6a07ef2d34090fd9e
+  code_files:
+  - scripts/encode_v03_heldout_pool.py
+  - scripts/run_v03_heldout.py
+  - scripts/audit_v03_heldout.py
+  - src/rctta/adaptation.py
+  - src/rctta/config.py
+  - src/rctta/corruptions.py
+  - src/rctta/datasets.py
+  - src/rctta/evaluate.py
+  - src/rctta/metrics.py
+  - src/rctta/model.py
+  - src/rctta/prompts.py
+  - src/rctta/provenance.py
+  - src/rctta/stream_eval.py
+  - src/rctta/streams.py
+  - src/rctta/v03_datasets.py
+  - src/rctta/v03_heldout.py
+  - src/rctta/v03_protocol.py
+  code_sha256: 8e13ccf55f455ec5633fe164811550d19ad974da21f826a95904a94aa787c0ac
+  split_manifests:
+    configs/splits/oxford_iiit_pet_split.json: 7d88ff25739f7eca01ca320123fa1420763e6b8e9c9ff171b136c3728bb61470
+    configs/splits/eurosat_split.json: 59bc6c3e0917cca262a7aab704a08b8a53fe3f8f92b6edc5677443a4c0661fb9
+    configs/splits/eurosat_heldout_split.json: 75a58685841e108652072e15940f222348cb2d29ca690ef7d1c7a7d951c6ec38
+  artifacts:
+    data/raw/cifar100/cifar-100-python.tar.gz: 85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7
+  lock_sha256: 15f8cb48608d3f09b62b7d150600e928f7c1c9c4709027ed54b9eba08220f17c
