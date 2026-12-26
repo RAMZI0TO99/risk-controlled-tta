@@ -53,6 +53,20 @@ sidecars. The maintenance regression suite contains 39 tests and the package
 includes `V0.2.1_MAINTENANCE.md` with the audit scope, commands, results, and
 deferred protocol-level work.
 
+## v0.3.0 protocol cycle
+
+The v0.3.0 cycle has started on the `codex/v0.3.0-bootstrap` branch. The new
+`configs/v0.3.0_protocol_lock.yaml` and
+`scripts/bootstrap_clean_room.py` make external model and dataset acquisition
+hash-verified, relative-path based, and reproducible from a clean checkout.
+The bootstrap procedure and current verification are documented in
+`V0.3.0_BOOTSTRAP.md`. The bounded CIFAR-100 development run is documented in
+`V0.3.0_BOUNDED_MATRIX.md`, including its 160-receipt audit. The v0.3 held-out
+lock, pool commands, five-seed evaluator, and receipt audit are documented in
+`V0.3.0_HELDOUT.md`. That audit covers 80 receipts and 48 paired intervals with
+zero gated OOD updates, admissions, or cache occupancy. The v0.2.1 tag and its
+frozen evidence remain unchanged.
+
 ## Verified results (`v0.2.0-final`)
 
 - The regenerated development matrix (`results/stress_matrix/final_v0.2.0_scale4_dev`)
@@ -216,6 +230,10 @@ runs pytest and Ruff, and replays all four verification commands
 - [STATUS.md](STATUS.md) — Implementation and evidence state.
 - [V0.2.1_MAINTENANCE.md](V0.2.1_MAINTENANCE.md) — Post-release audit-hardening
   work and verification record.
+- [V0.3.0_BOOTSTRAP.md](V0.3.0_BOOTSTRAP.md) — v0.3.0 protocol-cycle bootstrap
+  contract and clean-room verification.
+- [V0.3.0_HELDOUT.md](V0.3.0_HELDOUT.md) — v0.3.0 CIFAR-100 held-out lock,
+  pool commands, five-seed evaluator, and audit results.
 - [BUILD_PLAN.md](BUILD_PLAN.md) — Build plan and engineering decisions.
 - [IEEE_Risk_Controlled_TTA_VLM_Research_Proposal.md](IEEE_Risk_Controlled_TTA_VLM_Research_Proposal.md) — Research proposal.
 - [LICENSE](LICENSE) — MIT License.

@@ -1,0 +1,319 @@
+version: 1
+template: a photo of a {}.
+datasets:
+  oxford_iiit_pet:
+    source_class_names:
+    - Abyssinian
+    - American Bulldog
+    - American Pit Bull Terrier
+    - Basset Hound
+    - Beagle
+    - Bengal
+    - Birman
+    - Bombay
+    - Boxer
+    - British Shorthair
+    - Chihuahua
+    - Egyptian Mau
+    - English Cocker Spaniel
+    - English Setter
+    - German Shorthaired
+    - Great Pyrenees
+    - Havanese
+    - Japanese Chin
+    - Keeshond
+    - Leonberger
+    - Maine Coon
+    - Miniature Pinscher
+    - Newfoundland
+    - Persian
+    - Pomeranian
+    - Pug
+    - Ragdoll
+    - Russian Blue
+    - Saint Bernard
+    - Samoyed
+    - Scottish Terrier
+    - Shiba Inu
+    - Siamese
+    - Sphynx
+    - Staffordshire Bull Terrier
+    - Wheaten Terrier
+    - Yorkshire Terrier
+    prompt_class_names:
+    - Abyssinian
+    - American Bulldog
+    - American Pit Bull Terrier
+    - Basset Hound
+    - Beagle
+    - Bengal
+    - Birman
+    - Bombay
+    - Boxer
+    - British Shorthair
+    - Chihuahua
+    - Egyptian Mau
+    - English Cocker Spaniel
+    - English Setter
+    - German Shorthaired
+    - Great Pyrenees
+    - Havanese
+    - Japanese Chin
+    - Keeshond
+    - Leonberger
+    - Maine Coon
+    - Miniature Pinscher
+    - Newfoundland
+    - Persian
+    - Pomeranian
+    - Pug
+    - Ragdoll
+    - Russian Blue
+    - Saint Bernard
+    - Samoyed
+    - Scottish Terrier
+    - Shiba Inu
+    - Siamese
+    - Sphynx
+    - Staffordshire Bull Terrier
+    - Wheaten Terrier
+    - Yorkshire Terrier
+  eurosat:
+    source_class_names:
+    - AnnualCrop
+    - Forest
+    - HerbaceousVegetation
+    - Highway
+    - Industrial
+    - Pasture
+    - PermanentCrop
+    - Residential
+    - River
+    - SeaLake
+    prompt_class_names:
+    - Annual Crop Land
+    - Forest
+    - Herbaceous Vegetation Land
+    - Highway or Road
+    - Industrial Buildings
+    - Pasture Land
+    - Permanent Crop Land
+    - Residential Buildings
+    - River
+    - Sea or Lake
+  cifar10:
+    source_class_names: &id001
+    - airplane
+    - automobile
+    - bird
+    - cat
+    - deer
+    - dog
+    - frog
+    - horse
+    - ship
+    - truck
+    prompt_class_names: *id001
+  cifar100:
+    source_class_names:
+    - apple
+    - aquarium_fish
+    - baby
+    - bear
+    - beaver
+    - bed
+    - bee
+    - beetle
+    - bicycle
+    - bottle
+    - bowl
+    - boy
+    - bridge
+    - bus
+    - butterfly
+    - camel
+    - can
+    - castle
+    - caterpillar
+    - cattle
+    - chair
+    - chimpanzee
+    - clock
+    - cloud
+    - cockroach
+    - couch
+    - crab
+    - crocodile
+    - cup
+    - dinosaur
+    - dolphin
+    - elephant
+    - flatfish
+    - forest
+    - fox
+    - girl
+    - hamster
+    - house
+    - kangaroo
+    - keyboard
+    - lamp
+    - lawn_mower
+    - leopard
+    - lion
+    - lizard
+    - lobster
+    - man
+    - maple_tree
+    - motorcycle
+    - mountain
+    - mouse
+    - mushroom
+    - oak_tree
+    - orange
+    - orchid
+    - otter
+    - palm_tree
+    - pear
+    - pickup_truck
+    - pine_tree
+    - plain
+    - plate
+    - poppy
+    - porcupine
+    - possum
+    - rabbit
+    - raccoon
+    - ray
+    - road
+    - rocket
+    - rose
+    - sea
+    - seal
+    - shark
+    - shrew
+    - skunk
+    - skyscraper
+    - snail
+    - snake
+    - spider
+    - squirrel
+    - streetcar
+    - sunflower
+    - sweet_pepper
+    - table
+    - tank
+    - telephone
+    - television
+    - tiger
+    - tractor
+    - train
+    - trout
+    - tulip
+    - turtle
+    - wardrobe
+    - whale
+    - willow_tree
+    - wolf
+    - woman
+    - worm
+    prompt_class_names:
+    - apple
+    - aquarium fish
+    - baby
+    - bear
+    - beaver
+    - bed
+    - bee
+    - beetle
+    - bicycle
+    - bottle
+    - bowl
+    - boy
+    - bridge
+    - bus
+    - butterfly
+    - camel
+    - can
+    - castle
+    - caterpillar
+    - cattle
+    - chair
+    - chimpanzee
+    - clock
+    - cloud
+    - cockroach
+    - couch
+    - crab
+    - crocodile
+    - cup
+    - dinosaur
+    - dolphin
+    - elephant
+    - flatfish
+    - forest
+    - fox
+    - girl
+    - hamster
+    - house
+    - kangaroo
+    - keyboard
+    - lamp
+    - lawn mower
+    - leopard
+    - lion
+    - lizard
+    - lobster
+    - man
+    - maple tree
+    - motorcycle
+    - mountain
+    - mouse
+    - mushroom
+    - oak tree
+    - orange
+    - orchid
+    - otter
+    - palm tree
+    - pear
+    - pickup truck
+    - pine tree
+    - plain
+    - plate
+    - poppy
+    - porcupine
+    - possum
+    - rabbit
+    - raccoon
+    - ray
+    - road
+    - rocket
+    - rose
+    - sea
+    - seal
+    - shark
+    - shrew
+    - skunk
+    - skyscraper
+    - snail
+    - snake
+    - spider
+    - squirrel
+    - streetcar
+    - sunflower
+    - sweet pepper
+    - table
+    - tank
+    - telephone
+    - television
+    - tiger
+    - tractor
+    - train
+    - trout
+    - tulip
+    - turtle
+    - wardrobe
+    - whale
+    - willow tree
+    - wolf
+    - woman
+    - worm
