@@ -74,13 +74,15 @@ def main() -> int:
 
     expected_seeds = tuple(int(seed) for seed in run_manifest.get("seeds", [17, 23]))
     expected_orders = tuple(str(order) for order in run_manifest.get("orders", ["random", "dirichlet"]))
-    expected_scenarios = ("clean",) + tuple(
-        f"{source}_ood_{level:02d}"
-        for source in ("eurosat", "oxford_iiit_pet", "cifar10")
-        for level in (5, 10, 20)
-    )
+    development_scenarios = tuple(str(item) for item in run_manifest.get("scenarios", ["clean"]))
     expected_methods = ("frozen", "gated")
-    expected_count = len(expected_seeds) * len(expected_orders) * len(expected_scenarios) * len(expected_methods)
+    expected_count = (
+        len(expected_seeds)
+        * len(expected_orders)
+        * len(development_scenarios)
+        * (1 + 3 * 3)
+        * len(expected_methods)
+    )
     _check(
         checks,
         "receipt_count",
@@ -102,6 +104,8 @@ def main() -> int:
         key = (
             str(record.get("method")),
             str(record.get("scenario")),
+            str(record.get("contamination")),
+            str(record.get("ood_source")),
             str(record.get("stream_order")),
             int(record.get("seed", -1)),
         )
@@ -134,7 +138,7 @@ def main() -> int:
                 if int(actions.get(field, -1)) != 0:
                     safety_errors.append(f"{path}: {field}={actions.get(field)}")
         selection = record.get("selection_manifest")
-        if record.get("scenario") == "clean":
+        if record.get("contamination") == "clean":
             if selection is not None or int(record.get("ood_count", -1)) != 0:
                 selection_errors.append(f"{path}: clean row has OOD selection data")
         else:
@@ -153,7 +157,11 @@ def main() -> int:
                 selection_errors.append(f"{path}: selection manifest canonical hash mismatch")
             if len(selected.get("selected_indices", [])) != int(record.get("ood_count", -1)):
                 selection_errors.append(f"{path}: OOD count does not match selected indices")
-            level = int(str(record["scenario"]).rsplit("_", 1)[1]) / 100.0
+            contamination = str(record.get("contamination", ""))
+            if not contamination.startswith("ood_"):
+                selection_errors.append(f"{path}: invalid contamination label {contamination}")
+                continue
+            level = int(contamination.removeprefix("ood_")) / 100.0
             required = math.ceil(level / (1.0 - level) * int(record["known_count"]))
             if len(selected.get("selected_indices", [])) != required:
                 selection_errors.append(f"{path}: OOD count does not match contamination formula")

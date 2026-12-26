@@ -18,6 +18,8 @@ from typing import Any
 import numpy as np
 
 from rctta.config import load_config
+from rctta.corruptions import CORRUPTIONS
+from rctta.datasets import CorruptedDataset
 from rctta.evaluate import encode_probabilities
 from rctta.metrics import classification_metrics
 from rctta.model import FrozenCLIP
@@ -51,6 +53,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--orders", nargs="+", choices=DEFAULT_ORDERS, default=list(DEFAULT_ORDERS))
     parser.add_argument("--target-limit", type=int)
     parser.add_argument("--ood-limit", type=int)
+    parser.add_argument("--scenarios", nargs="+")
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--num-workers", type=int, default=0)
     parser.add_argument(
@@ -223,6 +226,19 @@ def main() -> int:
     )
     target_limit = int(args.target_limit or config["evaluation"]["target_limit"])
     ood_limit = int(args.ood_limit or config["evaluation"]["ood_limit"])
+    scenario_names = tuple(args.scenarios or config["evaluation"].get("scenarios", ["clean"]))
+    if not scenario_names:
+        raise ValueError("at least one development scenario is required")
+    for scenario_name in scenario_names:
+        if scenario_name == "clean":
+            continue
+        try:
+            corruption_name, severity_text = scenario_name.rsplit("_s", 1)
+            severity = int(severity_text)
+        except ValueError as error:
+            raise ValueError(f"invalid corruption scenario {scenario_name}") from error
+        if corruption_name not in CORRUPTIONS or severity not in range(1, 6):
+            raise ValueError(f"unsupported corruption scenario {scenario_name}")
     if target_limit <= 0 or target_limit > len(target_indices):
         raise ValueError("target-limit must be within the locked target split")
     fixed_target_indices = target_indices[:target_limit]
@@ -260,6 +276,7 @@ def main() -> int:
         batch_size=args.batch_size,
         num_workers=args.num_workers,
     )
+    raw_target_info = load_v03_dataset(KNOWN_DATASET, known_root, None, download=False)
 
     source_infos: dict[str, Any] = {}
     source_union_indices: dict[str, np.ndarray] = {}
@@ -317,133 +334,166 @@ def main() -> int:
     config_file_sha = file_sha256(config_path)
     records: list[dict[str, Any]] = []
     for seed in args.seeds:
-        for order in args.orders:
-            scenarios: list[tuple[str, str | None, float | None]] = [("clean", None, None)]
-            scenarios.extend(
-                (f"{source_name}_ood_{int(level * 100):02d}", source_name, level)
-                for source_name in OOD_SOURCES
-                for level in CONTAMINATION_LEVELS
+        scenario_encoded: dict[str, dict[str, np.ndarray]] = {"clean": known_target}
+        for scenario_name in scenario_names:
+            if scenario_name == "clean":
+                continue
+            corruption_name, severity_text = scenario_name.rsplit("_s", 1)
+            print(f"encoding CIFAR-100 {scenario_name} target pool seed={seed}", flush=True)
+            corrupted = CorruptedDataset(
+                raw_target_info.dataset,
+                clip.preprocess,
+                corruption_name,
+                int(severity_text),
+                seed,
             )
-            for scenario, source_name, level in scenarios:
-                known_count = len(fixed_target_indices)
-                probabilities = known_target["probabilities"]
-                features = known_target["features"]
-                agreements = known_target["agreements"]
-                labels = target_labels.copy()
-                item_ids = [f"cifar100:{int(index)}" for index in fixed_target_indices]
-                selection_ref: dict[str, Any] | None = None
-                if source_name is not None and level is not None:
-                    selection_ref = selection_records[(source_name, seed, level)]
-                    selected_indices = selection_ref["indices"]
-                    positions = np.asarray(
-                        [source_position[source_name][int(index)] for index in selected_indices],
-                        dtype=np.int64,
+            scenario_encoded[scenario_name] = _encode_with_known_text(
+                clip,
+                corrupted,
+                fixed_target_indices,
+                text_features_tensor,
+                batch_size=args.batch_size,
+                num_workers=args.num_workers,
+            )
+        for order in args.orders:
+            for scenario in scenario_names:
+                known = scenario_encoded[scenario]
+                contamination_cases = [(None, None)] + [
+                    (source, contamination)
+                    for source in OOD_SOURCES
+                    for contamination in CONTAMINATION_LEVELS
+                ]
+                for source_name, level in contamination_cases:
+                    known_count = len(fixed_target_indices)
+                    probabilities = known["probabilities"]
+                    features = known["features"]
+                    agreements = known["agreements"]
+                    labels = target_labels.copy()
+                    item_ids = [f"cifar100:{int(index)}" for index in fixed_target_indices]
+                    selection_ref: dict[str, Any] | None = None
+                    if source_name is not None and level is not None:
+                        selection_ref = selection_records[(source_name, seed, level)]
+                        selected_indices = selection_ref["indices"]
+                        positions = np.asarray(
+                            [source_position[source_name][int(index)] for index in selected_indices],
+                            dtype=np.int64,
+                        )
+                        ood_encoded = source_encoded[source_name]
+                        probabilities = np.concatenate(
+                            [probabilities, ood_encoded["probabilities"][positions]]
+                        )
+                        features = np.concatenate([features, ood_encoded["features"][positions]])
+                        agreements = np.concatenate(
+                            [agreements, ood_encoded["agreements"][positions]]
+                        )
+                        labels = np.concatenate(
+                            [labels, np.full(len(selected_indices), -1, dtype=np.int64)]
+                        )
+                        item_ids.extend(f"{source_name}:{int(index)}" for index in selected_indices)
+                    stream_indices = make_stream_indices(
+                        labels,
+                        order=order,
+                        seed=seed,
+                        dirichlet_alpha=float(config["stream"]["dirichlet_alpha"]),
+                        dirichlet_num_slots=int(config["stream"]["dirichlet_num_slots"]),
+                        ood_interleave=str(config["stream"]["ood_interleave"]),
                     )
-                    ood_encoded = source_encoded[source_name]
-                    probabilities = np.concatenate([probabilities, ood_encoded["probabilities"][positions]])
-                    features = np.concatenate([features, ood_encoded["features"][positions]])
-                    agreements = np.concatenate([agreements, ood_encoded["agreements"][positions]])
-                    labels = np.concatenate([labels, np.full(len(selected_indices), -1, dtype=np.int64)])
-                    item_ids.extend(f"{source_name}:{int(index)}" for index in selected_indices)
-                stream_indices = make_stream_indices(
-                    labels,
-                    order=order,
-                    seed=seed,
-                    dirichlet_alpha=float(config["stream"]["dirichlet_alpha"]),
-                    dirichlet_num_slots=int(config["stream"]["dirichlet_num_slots"]),
-                    ood_interleave=str(config["stream"]["ood_interleave"]),
-                )
-                ordered_features = features[stream_indices]
-                ordered_probabilities = probabilities[stream_indices]
-                ordered_labels = labels[stream_indices]
-                ordered_agreements = agreements[stream_indices]
-                ordered_item_ids = [item_ids[int(index)] for index in stream_indices]
-                known_mask = ordered_labels >= 0
-                frozen_metrics = classification_metrics(
-                    ordered_probabilities[known_mask], ordered_labels[known_mask]
-                )
-                gated = evaluate_gated_stream(
-                    features=ordered_features,
-                    base_probabilities=ordered_probabilities,
-                    targets=ordered_labels,
-                    text_features=text_features,
-                    logit_scale=float(clip.logit_scale.item()),
-                    calibrated=calibrated,
-                    ema_rate=float(config["adaptation"]["ema_rate"]),
-                    anchor_cosine_floor=float(config["adaptation"]["anchor_cosine_floor"]),
-                    max_updates_per_class=int(config["adaptation"]["max_updates_per_class"]),
-                    visual_residual_scale=float(config["adaptation"]["visual_residual_scale"]),
-                    max_logit_delta=float(config["adaptation"]["max_logit_delta"]),
-                    agreements=ordered_agreements,
-                    ood_scores=embedding_ood_scores(ordered_features, text_features),
-                    enable_updates=True,
-                    metric_mask=known_mask,
-                )
-                action = _action_summary(gated["decisions"], known_mask)
-                common: dict[str, Any] = {
-                    "schema_version": 1,
-                    "evaluation_phase": "development",
-                    "protocol_cycle": "v0.4.0",
-                    "dataset": KNOWN_DATASET,
-                    "method": "frozen",
-                    "scenario": scenario,
-                    "contamination": "clean" if level is None else f"ood_{int(level * 100):02d}",
-                    "ood_source": source_name,
-                    "stream_order": order,
-                    "seed": int(seed),
-                    "known_count": int(known_count),
-                    "ood_count": int((~known_mask).sum()),
-                    "stream_item_ids": ordered_item_ids,
-                    "split_manifest": {
-                        "path": "configs/splits/cifar100_split.json",
-                        "sha256": split_hash,
-                        "target_selection": "first target indices from the locked sorted target partition",
-                    },
-                    "stream_contract": {
-                        "dirichlet_alpha": float(config["stream"]["dirichlet_alpha"]),
-                        "dirichlet_num_slots": int(config["stream"]["dirichlet_num_slots"]),
-                        "ood_interleave": str(config["stream"]["ood_interleave"]),
-                    },
-                    "selection_manifest": None
-                    if selection_ref is None
-                    else {
-                        "path": selection_ref["path"],
-                        "sha256": selection_ref["sha256"],
-                        "manifest_sha256": selection_ref["manifest_sha256"],
-                    },
-                    "provenance": {**provenance, "config_file_sha256": config_file_sha},
-                }
-                frozen = {
-                    **common,
-                    "method": "frozen",
-                    "metrics": frozen_metrics,
-                    "actions": {
-                        "total_count": len(ordered_labels),
-                        "known_count": int(known_mask.sum()),
+                    ordered_features = features[stream_indices]
+                    ordered_probabilities = probabilities[stream_indices]
+                    ordered_labels = labels[stream_indices]
+                    ordered_agreements = agreements[stream_indices]
+                    ordered_item_ids = [item_ids[int(index)] for index in stream_indices]
+                    known_mask = ordered_labels >= 0
+                    frozen_metrics = classification_metrics(
+                        ordered_probabilities[known_mask], ordered_labels[known_mask]
+                    )
+                    gated = evaluate_gated_stream(
+                        features=ordered_features,
+                        base_probabilities=ordered_probabilities,
+                        targets=ordered_labels,
+                        text_features=text_features,
+                        logit_scale=float(clip.logit_scale.item()),
+                        calibrated=calibrated,
+                        ema_rate=float(config["adaptation"]["ema_rate"]),
+                        anchor_cosine_floor=float(config["adaptation"]["anchor_cosine_floor"]),
+                        max_updates_per_class=int(config["adaptation"]["max_updates_per_class"]),
+                        visual_residual_scale=float(config["adaptation"]["visual_residual_scale"]),
+                        max_logit_delta=float(config["adaptation"]["max_logit_delta"]),
+                        agreements=ordered_agreements,
+                        ood_scores=embedding_ood_scores(ordered_features, text_features),
+                        enable_updates=True,
+                        metric_mask=known_mask,
+                    )
+                    action = _action_summary(gated["decisions"], known_mask)
+                    contamination = "clean" if level is None else f"ood_{int(level * 100):02d}"
+                    common: dict[str, Any] = {
+                        "schema_version": 1,
+                        "evaluation_phase": "development",
+                        "protocol_cycle": "v0.4.0",
+                        "dataset": KNOWN_DATASET,
+                        "method": "frozen",
+                        "scenario": scenario,
+                        "contamination": contamination,
+                        "ood_source": source_name,
+                        "stream_order": order,
+                        "seed": int(seed),
+                        "known_count": int(known_count),
                         "ood_count": int((~known_mask).sum()),
-                    },
-                }
-                gated_record = {
-                    **common,
-                    "method": "gated",
-                    "metrics": gated["metrics"],
-                    "actions": action,
-                    "calibration": {
-                        "shift_threshold": calibrated.shift_threshold,
-                        "confidence_threshold": calibrated.confidence_threshold,
-                        "agreement_threshold": calibrated.agreement_threshold,
-                        "ood_threshold": calibrated.ood_threshold,
-                        "source_calibration_count": len(calibration_indices),
-                        "source_ood_score_policy": "known CIFAR-100 calibration embeddings only",
-                    },
-                }
-                for record in (frozen, gated_record):
-                    records.append(record)
-                    receipt_path = receipt_dir / (
-                        f"{record['method']}__{scenario}__{order}__seed{seed}.json"
+                        "stream_item_ids": ordered_item_ids,
+                        "split_manifest": {
+                            "path": "configs/splits/cifar100_split.json",
+                            "sha256": split_hash,
+                            "target_selection": "first target indices from the locked sorted target partition",
+                        },
+                        "stream_contract": {
+                            "dirichlet_alpha": float(config["stream"]["dirichlet_alpha"]),
+                            "dirichlet_num_slots": int(config["stream"]["dirichlet_num_slots"]),
+                            "ood_interleave": str(config["stream"]["ood_interleave"]),
+                        },
+                        "selection_manifest": None
+                        if selection_ref is None
+                        else {
+                            "path": selection_ref["path"],
+                            "sha256": selection_ref["sha256"],
+                            "manifest_sha256": selection_ref["manifest_sha256"],
+                        },
+                        "provenance": {**provenance, "config_file_sha256": config_file_sha},
+                    }
+                    frozen = {
+                        **common,
+                        "method": "frozen",
+                        "metrics": frozen_metrics,
+                        "actions": {
+                            "total_count": len(ordered_labels),
+                            "known_count": int(known_mask.sum()),
+                            "ood_count": int((~known_mask).sum()),
+                        },
+                    }
+                    gated_record = {
+                        **common,
+                        "method": "gated",
+                        "metrics": gated["metrics"],
+                        "actions": action,
+                        "calibration": {
+                            "shift_threshold": calibrated.shift_threshold,
+                            "confidence_threshold": calibrated.confidence_threshold,
+                            "agreement_threshold": calibrated.agreement_threshold,
+                            "ood_threshold": calibrated.ood_threshold,
+                            "source_calibration_count": len(calibration_indices),
+                            "source_ood_score_policy": "known CIFAR-100 calibration embeddings only",
+                        },
+                    }
+                    for record in (frozen, gated_record):
+                        records.append(record)
+                        receipt_path = receipt_dir / (
+                            f"{record['method']}__{scenario}__{order}__seed{seed}__"
+                            f"{contamination}{'' if source_name is None else f'__{source_name}'}.json"
+                        )
+                        _write_json(receipt_path, record)
+                    print(
+                        f"completed {scenario} {contamination} {source_name or 'none'} {order} seed={seed}",
+                        flush=True,
                     )
-                    _write_json(receipt_path, record)
-                print(f"completed {scenario} {order} seed={seed}", flush=True)
 
     summary_fields = [
         "method",
@@ -500,6 +550,7 @@ def main() -> int:
         "config_file_sha256": config_file_sha,
         "split_manifest_sha256": split_hash,
         "known_dataset": KNOWN_DATASET,
+        "scenarios": list(scenario_names),
         "ood_sources": list(OOD_SOURCES),
         "seeds": [int(seed) for seed in args.seeds],
         "orders": list(args.orders),
