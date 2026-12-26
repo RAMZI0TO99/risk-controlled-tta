@@ -21,6 +21,19 @@ input materializer in `scripts/bootstrap_clean_room.py`.
   are covered by tests. The bounded v0.3 matrix produced 160 receipts with
   zero gated OOD updates, and its 14-check receipt audit passed with zero
   errors.
+- The v0.3 held-out lock is `configs/v0.3.0_heldout_lock.yaml` with canonical
+  SHA-256 `15f8cb48608d3f09b62b7d150600e928f7c1c9c4709027ed54b9eba08220f17c`.
+  It binds the EuroSAT held-out split, CIFAR-100 archive, prompt mapping,
+  evaluator code, five held-out seeds, and the four severity-5 corruption
+  families.
+- The committed held-out evaluator produced
+  `results/heldout_matrix/heldout_v0.3.0_cifar100_6df9c3087a70` with 80
+  receipts and 48 paired intervals from source commit
+  `6df9c3087a70dbedbffcd1a9c72b484ef09861b7`. The v0.3 held-out audit passes
+  all 8 checks with zero errors. Gated OOD updates, admissions, and cache
+  occupancy are zero in every row, with maximum prototype drift `0.00376696`.
+- The held-out commands, artifact digests, and limitations are recorded in
+  `V0.3.0_HELDOUT.md`.
 - The v0.2.1 tag, final protocol lock, and 400 receipt matrix remain frozen.
 
 The procedure and current limitations are recorded in

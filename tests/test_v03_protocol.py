@@ -8,6 +8,7 @@ import yaml
 
 from rctta.provenance import file_sha256
 from rctta.v03_datasets import load_v03_dataset
+from rctta.v03_heldout import heldout_lock_hash, verify_v03_heldout_lock
 from rctta.v03_protocol import validate_fixed_splits
 
 ROOT = Path(__file__).parents[1]
@@ -63,3 +64,19 @@ def test_split_contract_rejects_stream_specific_manifest(tmp_path: Path) -> None
             [{"dataset": "eurosat", "path": "split.json", "sha256": file_sha256(destination)}],
             stream_seeds=(17, 23),
         )
+
+
+def test_v03_heldout_lock_binds_cifar100_and_five_seed_protocol() -> None:
+    lock_path = ROOT / "configs" / "v0.3.0_heldout_lock.yaml"
+    lock = yaml.safe_load(lock_path.read_text(encoding="utf-8"))
+    verify_v03_heldout_lock(
+        lock,
+        root=ROOT,
+        lock_path=lock_path,
+        parent_protocol_lock_path=ROOT / "configs" / "v0.3.0_protocol_lock.yaml",
+        config_path=ROOT / "configs" / "v0.3.0_bounded.yaml",
+    )
+    assert lock["provenance"]["lock_sha256"] == heldout_lock_hash(lock)
+    assert lock["heldout"]["ood_source"] == "cifar100"
+    assert lock["seeds"] == [41, 43, 47, 53, 59]
+    assert len(lock["heldout"]["scenarios"]) == 8
