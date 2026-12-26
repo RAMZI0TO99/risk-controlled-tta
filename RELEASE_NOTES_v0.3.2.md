@@ -40,4 +40,4 @@ The public asset was downloaded again from GitHub and replayed from fresh
 bytes. The live asset metadata, manifest, complete source package, line-ending
 policy, CIFAR-100 hash, six extracted-package tests, Ruff, `uv lock --check`,
 held-out receipt audit, OOD safety, and Git LFS checks all passed. The complete
-report is `PHASE2_LIVE_AUDIT_v0.3.2.md`.
+report is [`PHASE2_LIVE_AUDIT_v0.3.2.md`](https://github.com/RAMZI0TO99/risk-controlled-tta/blob/codex/v0.3.2-maintenance/PHASE2_LIVE_AUDIT_v0.3.2.md).
