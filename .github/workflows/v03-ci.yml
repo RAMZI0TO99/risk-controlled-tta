@@ -1,0 +1,50 @@
+name: v0.3 protocol checks
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+      - codex/v0.3.0-bootstrap
+
+permissions:
+  contents: read
+
+concurrency:
+  group: v03-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Python tests and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version-file: pyproject.toml
+
+      - name: Install locked environment
+        run: uv sync --frozen --group dev
+
+      - name: Verify dependency lock
+        run: uv lock --check
+
+      - name: Run Ruff
+        run: uv run ruff check .
+
+      - name: Run tests
+        env:
+          PYTHONPATH: src:.
+        run: uv run pytest -q -rs

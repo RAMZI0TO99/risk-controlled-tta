@@ -46,6 +46,10 @@ def test_v03_corruption_suite_and_bounded_config_are_locked() -> None:
 
 
 def test_cifar100_adapter_uses_locked_prompt_order() -> None:
+    archive = ROOT / "data" / "raw" / "cifar100" / "cifar-100-python.tar.gz"
+    extracted = ROOT / "data" / "raw" / "cifar100" / "cifar-100-python" / "test"
+    if not archive.is_file() or not extracted.is_file():
+        pytest.skip("CIFAR-100 external artifact is not materialized in this checkout")
     info = load_v03_dataset("cifar100", ROOT / "data" / "raw", None, download=False)
     assert len(info.labels) == 10000
     assert len(info.class_names) == 100
@@ -67,6 +71,10 @@ def test_split_contract_rejects_stream_specific_manifest(tmp_path: Path) -> None
 
 
 def test_v03_heldout_lock_binds_cifar100_and_five_seed_protocol() -> None:
+    archive = ROOT / "data" / "raw" / "cifar100" / "cifar-100-python.tar.gz"
+    extracted = ROOT / "data" / "raw" / "cifar100" / "cifar-100-python" / "test"
+    if not archive.is_file() or not extracted.is_file():
+        pytest.skip("CIFAR-100 external artifact is not materialized in this checkout")
     lock_path = ROOT / "configs" / "v0.3.0_heldout_lock.yaml"
     lock = yaml.safe_load(lock_path.read_text(encoding="utf-8"))
     verify_v03_heldout_lock(
