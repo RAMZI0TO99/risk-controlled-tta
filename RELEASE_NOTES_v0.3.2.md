@@ -33,6 +33,7 @@ evidence unchanged.
 
 This is a packaging and reproducibility correction. It does not claim new model
 inference or changed metrics.
+
 ## Live Phase 2 audit
 
 The public asset was downloaded again from GitHub and replayed from fresh
