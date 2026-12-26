@@ -39,7 +39,7 @@ The full live audit is recorded in
 
 ## Historical final release (`v0.2.0-final`)
 
-The current release target is
+The historical release record is
 [v0.2.0-final](https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.2.0-final)
 (published `2026-12-24T10:08:34Z`). Branch `main` carries post-release
 documentation updates ahead of the frozen `v0.2.0-final` tag

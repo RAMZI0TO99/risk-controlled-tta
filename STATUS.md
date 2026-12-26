@@ -22,7 +22,7 @@ input materializer in `scripts/bootstrap_clean_room.py`.
   are covered by tests. The bounded v0.3 matrix produced 160 receipts with
   zero gated OOD updates, and its 14-check receipt audit passed with zero
   errors.
-- The v0.3 held-out lock is `configs/v0.3.0_heldout_lock.yaml` with canonical
+- The original v0.3 held-out lock is `configs/v0.3.0_heldout_lock.yaml` with canonical
   SHA-256 `15f8cb48608d3f09b62b7d150600e928f7c1c9c4709027ed54b9eba08220f17c`.
   It binds the EuroSAT held-out split, CIFAR-100 archive, prompt mapping,
   evaluator code, five held-out seeds, and the four severity-5 corruption
