@@ -23,12 +23,25 @@ def test_stream_orders_are_deterministic_and_complete() -> None:
 
 
 def test_dirichlet_alpha_changes_temporal_stream() -> None:
-    labels = np.repeat(np.arange(4), 40)
-    low = make_stream_indices(labels, "dirichlet", seed=17, dirichlet_alpha=0.05, dirichlet_num_slots=8)
-    high = make_stream_indices(labels, "dirichlet", seed=17, dirichlet_alpha=10.0, dirichlet_num_slots=8)
+    labels = np.repeat(np.arange(8), 200)
+    low = make_stream_indices(
+        labels, "dirichlet", seed=17, dirichlet_alpha=0.05, dirichlet_num_slots=20
+    )
+    high = make_stream_indices(
+        labels, "dirichlet", seed=17, dirichlet_alpha=10.0, dirichlet_num_slots=20
+    )
     assert np.array_equal(np.sort(low), np.arange(len(labels)))
     assert np.array_equal(np.sort(high), np.arange(len(labels)))
     assert not np.array_equal(low, high)
+    low_chunks = np.array_split(labels[low], 20)
+    high_chunks = np.array_split(labels[high], 20)
+    low_concentration = np.mean(
+        [np.bincount(chunk, minlength=8).max() / len(chunk) for chunk in low_chunks]
+    )
+    high_concentration = np.mean(
+        [np.bincount(chunk, minlength=8).max() / len(chunk) for chunk in high_chunks]
+    )
+    assert low_concentration > high_concentration
 
 
 def test_ood_items_are_interleaved_outside_class_ordering() -> None:
@@ -50,21 +63,39 @@ def test_fixed_split_manifest_is_reused_across_stream_seeds(tmp_path) -> None:
         target_fraction=0.4,
         split_seed=17,
     )
-    second = get_or_create_stratified_split(
-        path,
-        dataset="toy",
-        labels=labels,
-        calibration_fraction=0.2,
-        target_fraction=0.4,
-        split_seed=17,
-    )
-    assert all(np.array_equal(left, right) for left, right in zip(first[:3], second[:3], strict=True))
-    assert first[3] == second[3]
+    for stream_seed in (17, 23, 29):
+        make_stream_indices(labels, "dirichlet", seed=stream_seed, dirichlet_num_slots=6)
+        second = get_or_create_stratified_split(
+            path,
+            dataset="toy",
+            labels=labels,
+            calibration_fraction=0.2,
+            target_fraction=0.4,
+            split_seed=17,
+        )
+        assert all(
+            np.array_equal(left, right) for left, right in zip(first[:3], second[:3], strict=True)
+        )
+        assert first[3] == second[3]
     assert len(np.intersect1d(first[0], first[1])) == 0
 
 
 def test_eurosat_prompt_names_are_canonical() -> None:
-    names = canonical_class_names("eurosat", ["AnnualCrop", "SeaLake"] + ["Forest"] * 8)
+    names = canonical_class_names(
+        "eurosat",
+        [
+            "AnnualCrop",
+            "Forest",
+            "HerbaceousVegetation",
+            "Highway",
+            "Industrial",
+            "Pasture",
+            "PermanentCrop",
+            "Residential",
+            "River",
+            "SeaLake",
+        ],
+    )
     assert names[:2] == ["Annual Crop Land", "Forest"]
     assert build_prompts(names[:2]) == ["a photo of a Annual Crop Land.", "a photo of a Forest."]
 
@@ -314,9 +345,14 @@ def test_tda_stream_reports_known_ood_cache_provenance() -> None:
         + result.metrics["negative_inserted_ood_count"]
         == result.metrics["negative_inserted_count"]
     )
-    assert result.metrics["positive_cache_known_size"] + result.metrics["positive_cache_ood_size"] == result.metrics["positive_cache_size"]
-    assert result.metrics["negative_cache_known_size"] + result.metrics["negative_cache_ood_size"] == result.metrics["negative_cache_size"]
+    assert (
+        result.metrics["positive_cache_known_size"] + result.metrics["positive_cache_ood_size"]
+        == result.metrics["positive_cache_size"]
+    )
+    assert (
+        result.metrics["negative_cache_known_size"] + result.metrics["negative_cache_ood_size"]
+        == result.metrics["negative_cache_size"]
+    )
     assert np.isfinite(result.probabilities).all()
     assert np.isfinite(result.metrics["prediction_change_rate_known"])
     assert np.isfinite(result.metrics["prediction_change_rate_ood"])
-

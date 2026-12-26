@@ -14,6 +14,7 @@ from typing import Any
 from urllib.request import Request, urlopen
 
 from rctta.provenance import code_sha256, file_sha256, loaded_yaml, lock_sha256
+from rctta.v03_protocol import validate_fixed_splits, validate_prompt_mapping
 
 
 class BootstrapError(RuntimeError):
@@ -254,6 +255,36 @@ def bootstrap(
     if file_sha256(dependency_path) != str(dependency["sha256"]):
         raise BootstrapError(f"dependency lock hash mismatch: {dependency_path}")
 
+    prompt_mapping = bootstrap_config.get("prompt_mapping")
+    if isinstance(prompt_mapping, dict):
+        prompt_path = _safe_relative_path(
+            workspace, str(prompt_mapping["path"]), label="prompt mapping"
+        )
+        if file_sha256(prompt_path) != str(prompt_mapping["sha256"]):
+            raise BootstrapError(f"prompt mapping hash mismatch: {prompt_path}")
+        try:
+            validate_prompt_mapping(prompt_path)
+        except (OSError, TypeError, ValueError) as error:
+            raise BootstrapError(f"invalid prompt mapping: {error}") from error
+
+    fixed_splits = bootstrap_config.get("fixed_splits", [])
+    if not isinstance(fixed_splits, list) or not fixed_splits:
+        raise BootstrapError("bootstrap fixed_splits is empty")
+    stream_contract = lock.get("protocol", {}).get("stream_contract", {})
+    configured_seeds = stream_contract.get("stream_seeds", [17])
+    try:
+        stream_seeds = tuple(int(seed) for seed in configured_seeds)
+    except (TypeError, ValueError) as error:
+        raise BootstrapError("stream_contract.stream_seeds must contain integers") from error
+    try:
+        split_results = validate_fixed_splits(
+            workspace,
+            fixed_splits,
+            stream_seeds=stream_seeds,
+        )
+    except (OSError, KeyError, TypeError, ValueError) as error:
+        raise BootstrapError(f"invalid fixed split contract: {error}") from error
+
     parent = bootstrap_config.get("parent_protocol_lock")
     if isinstance(parent, dict):
         parent_path = _safe_relative_path(
@@ -280,9 +311,11 @@ def bootstrap(
         if not isinstance(artifact, dict):
             raise BootstrapError("every external artifact entry must be a mapping")
         artifact_id = str(artifact["id"])
+        required = bool(artifact.get("required", True))
         target_relative = str(artifact["relative_path"])
         target = _safe_relative_path(workspace, target_relative, label=f"artifact {artifact_id}")
         source_kind = "workspace"
+        missing_optional = False
         if target.is_file():
             _verify_file(target, artifact, label=f"artifact {artifact_id}")
         else:
@@ -296,19 +329,24 @@ def bootstrap(
                 source = _download_artifact(artifact, cache_dir=effective_cache)
                 source_kind = "download"
             if source is None:
-                raise BootstrapError(
-                    f"artifact {artifact_id} is missing at {target_relative}; provide --input-dir or --download"
-                )
-            mode_used = _materialize(source, target, mode=copy_mode)
-            _verify_file(target, artifact, label=f"materialized artifact {artifact_id}")
-            source_kind = f"{source_kind}:{mode_used}"
+                if required:
+                    raise BootstrapError(
+                        f"artifact {artifact_id} is missing at {target_relative}; provide --input-dir or --download"
+                    )
+                missing_optional = True
+                source_kind = "missing_optional"
+            else:
+                mode_used = _materialize(source, target, mode=copy_mode)
+                _verify_file(target, artifact, label=f"materialized artifact {artifact_id}")
+                source_kind = f"{source_kind}:{mode_used}"
 
         extraction_result = None
         extraction = artifact.get("extract")
-        if isinstance(extraction, dict):
+        if isinstance(extraction, dict) and not missing_optional:
             extraction_result = _extract_tar(target, extraction, workspace=workspace)
         result = {
             "id": artifact_id,
+            "required": required,
             "relative_path": target_relative,
             "size_bytes": int(artifact["size_bytes"]),
             "sha256": str(artifact["sha256"]),
@@ -327,8 +365,14 @@ def bootstrap(
             "path": str(dependency["path"]).replace("\\", "/"),
             "sha256": str(dependency["sha256"]),
         },
+        "fixed_splits": split_results,
         "artifacts": results,
     }
+    if isinstance(prompt_mapping, dict):
+        manifest["prompt_mapping"] = {
+            "path": str(prompt_mapping["path"]).replace("\\", "/"),
+            "sha256": str(prompt_mapping["sha256"]),
+        }
     if manifest_path is None:
         manifest_path = workspace / ".cache" / "v0.3_bootstrap" / "bootstrap_manifest.json"
     else:

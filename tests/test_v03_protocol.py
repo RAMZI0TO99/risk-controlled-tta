@@ -1,0 +1,40 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+import yaml
+
+from rctta.provenance import file_sha256
+from rctta.v03_protocol import validate_fixed_splits
+
+ROOT = Path(__file__).parents[1]
+
+
+def test_locked_splits_are_independent_of_all_stream_seeds() -> None:
+    lock = yaml.safe_load(
+        (ROOT / "configs" / "v0.3.0_protocol_lock.yaml").read_text(encoding="utf-8")
+    )
+    entries = lock["bootstrap"]["fixed_splits"]
+    results = validate_fixed_splits(
+        ROOT,
+        entries,
+        stream_seeds=tuple(lock["protocol"]["stream_contract"]["stream_seeds"]),
+    )
+    assert len(results) == 3
+    assert all(item["stream_seeds"] == [17, 23, 29, 31, 37] for item in results)
+
+
+def test_split_contract_rejects_stream_specific_manifest(tmp_path: Path) -> None:
+    source = ROOT / "configs" / "splits" / "eurosat_split.json"
+    destination = tmp_path / "split.json"
+    data = json.loads(source.read_text(encoding="utf-8"))
+    data["stream_seed"] = 17
+    destination.write_text(json.dumps(data) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="stream-specific"):
+        validate_fixed_splits(
+            tmp_path,
+            [{"dataset": "eurosat", "path": "split.json", "sha256": file_sha256(destination)}],
+            stream_seeds=(17, 23),
+        )

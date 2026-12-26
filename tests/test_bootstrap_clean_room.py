@@ -35,6 +35,8 @@ def _make_lock(workspace: Path, model: bytes, archive: bytes) -> dict:
     parent = workspace / "configs" / "final_protocol_lock.yaml"
     parent.parent.mkdir(parents=True)
     parent.write_text("parent: frozen\n", encoding="utf-8")
+    split = workspace / "configs" / "toy_split.json"
+    split.write_text('{"dataset": "toy", "manifest_sha256": "toy-manifest"}\n', encoding="utf-8")
     model_path = workspace / "input" / "open_clip_model.safetensors"
     archive_path = workspace / "input" / "cifar-10-python.tar.gz"
     model_path.parent.mkdir(parents=True)
@@ -53,6 +55,13 @@ def _make_lock(workspace: Path, model: bytes, archive: bytes) -> dict:
                 "path": "configs/final_protocol_lock.yaml",
                 "sha256": file_sha256(parent),
             },
+            "fixed_splits": [
+                {
+                    "dataset": "toy",
+                    "path": "configs/toy_split.json",
+                    "sha256": file_sha256(split),
+                }
+            ],
             "external_artifacts": [
                 {
                     "id": "model",
@@ -120,6 +129,35 @@ def test_bootstrap_rejects_input_hash_mismatch(tmp_path: Path) -> None:
 
     with pytest.raises(BootstrapError, match="(size|SHA-256) mismatch"):
         bootstrap(lock, workspace=workspace, input_dir=workspace / "input")
+
+
+def test_bootstrap_reports_missing_optional_artifact_without_materializing(tmp_path: Path) -> None:
+    model = b"expected-model"
+    archive_path = tmp_path / "archive-source.tar.gz"
+    _write_tar(archive_path, {"cifar-10-batches-py/test_batch": b"labels"})
+    workspace = tmp_path / "workspace"
+    workspace.mkdir()
+    lock = _make_lock(workspace, model, archive_path.read_bytes())
+    lock["bootstrap"]["external_artifacts"].append(
+        {
+            "id": "optional-cifar100",
+            "required": False,
+            "source_filename": "cifar-100-python.tar.gz",
+            "relative_path": "data/raw/cifar100/cifar-100-python.tar.gz",
+            "size_bytes": 4,
+            "sha256": _sha256_bytes(b"data"),
+        }
+    )
+    lock["provenance"]["lock_sha256"] = lock_sha256(lock)
+    manifest = bootstrap(
+        lock,
+        workspace=workspace,
+        input_dir=workspace / "input",
+        allow_download=False,
+    )
+    optional = next(item for item in manifest["artifacts"] if item["id"] == "optional-cifar100")
+    assert optional["source"] == "missing_optional"
+    assert optional["required"] is False
 
 
 def test_tar_extraction_rejects_path_traversal(tmp_path: Path) -> None:

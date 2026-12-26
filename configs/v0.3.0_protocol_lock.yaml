@@ -11,6 +11,19 @@ bootstrap:
   dependency_lock:
     path: uv.lock
     sha256: 70ad54869c7a309e4240c3d40492ebdb393e271c44673ac8b1a5f6ac9e715183
+  prompt_mapping:
+    path: configs/prompt_mappings.yaml
+    sha256: e9bdd88ba080529db6a915c2bc00911f0ed5419a782301581120c8c68911d8f8
+  fixed_splits:
+  - dataset: oxford_iiit_pet
+    path: configs/splits/oxford_iiit_pet_split.json
+    sha256: 7d88ff25739f7eca01ca320123fa1420763e6b8e9c9ff171b136c3728bb61470
+  - dataset: eurosat
+    path: configs/splits/eurosat_split.json
+    sha256: 59bc6c3e0917cca262a7aab704a08b8a53fe3f8f92b6edc5677443a4c0661fb9
+  - dataset: eurosat
+    path: configs/splits/eurosat_heldout_split.json
+    sha256: 75a58685841e108652072e15940f222348cb2d29ca690ef7d1c7a7d951c6ec38
   parent_protocol_lock:
     path: configs/final_protocol_lock.yaml
     sha256: e6e6eb6a38a76eecc98c37a5ae27feb33ed2f7b71581a8735f28b8f0f3aea950
@@ -45,8 +58,38 @@ bootstrap:
       - cifar-10-batches-py/data_batch_4
       - cifar-10-batches-py/data_batch_5
       - cifar-10-batches-py/test_batch
+  - id: cifar100_python_archive
+    role: dataset_archive
+    required: false
+    required_for: heldout_matrix
+    source_filename: cifar-100-python.tar.gz
+    relative_path: data/raw/cifar100/cifar-100-python.tar.gz
+    size_bytes: 169001437
+    sha256: 85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7
+    urls:
+    - https://www.cs.toronto.edu/~kriz/cifar-100-python.tar.gz
+    extract:
+      relative_path: data/raw/cifar100
+      required_members:
+      - cifar-100-python/meta
+      - cifar-100-python/test
+      - cifar-100-python/train
 protocol:
   frozen_parent_receipts: true
+  stream_contract:
+    orders:
+    - random
+    - class_blocks
+    - dirichlet
+    dirichlet_alpha: 0.3
+    dirichlet_num_slots: 20
+    ood_interleave: uniform
+    stream_seeds:
+    - 17
+    - 23
+    - 29
+    - 31
+    - 37
   target_label_policy: evaluation_only
   threshold_policy: source_calibration_only
   external_inputs_must_be_hash_verified: true
@@ -57,10 +100,25 @@ protocol:
   - true_dirichlet_slot_generation
   - heldout_corruption_suite
   - third_ood_source
+  ood_sources:
+    known_sources:
+    - oxford_iiit_pet
+    - eurosat
+    locked_candidates:
+    - id: cifar100
+      dataset: cifar100
+      artifact_id: cifar100_python_archive
+      class_count: 100
+      status: locked_pending_local_materialization
+      role: heldout_ood
 provenance:
   schema_version: 1
   code_files:
   - scripts/bootstrap_clean_room.py
   - src/rctta/provenance.py
-  code_sha256: ff799d62fd0f9b205feccd68d1b6e7d8fb890da7c4cfbfd3ed712c371452d0c0
-  lock_sha256: 1568f464e44a91b66f8ad91e8e61d02f0c3a6d8b78a2560fe2fb177da6a9f5f6
+  - src/rctta/prompts.py
+  - src/rctta/streams.py
+  - src/rctta/v03_datasets.py
+  - src/rctta/v03_protocol.py
+  code_sha256: 54e04993ce3e5b83a8d6d45737cf5bc70dfa5a975c3729dae94904208be8492b
+  lock_sha256: 977ac17d3554c14deff28fb8e89c785ef738e7d5725dd55052916d24db4df7f5
