@@ -10,7 +10,7 @@ evidence unchanged.
 
 - Source evidence tag: `v0.3.0`
 - Source commit: `2dddf41d20ced541d51cd912c39167768a087453`
-- Corrective branch commit: `3060cdf` before this notes-only commit
+- Tag commit: `9faf20cdca6d721fc11ee9dc60e20cb6f1d2dd1a`
 - Preserved maintenance lock SHA-256: `2b742ac0e3573ecbf84ef8990ceccdc1a6eb21356ed708cae36e8850a4531f2f`
 - Receipt-generating commit: `6df9c3087a70dbedbffcd1a9c72b484ef09861b7`
 - Asset: `v0.3.2_heldout_cifar100_maintenance_2026-12-26.zip`
