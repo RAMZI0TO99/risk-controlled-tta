@@ -1,0 +1,36 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from rctta.provenance import loaded_yaml
+from rctta.v04_heldout import heldout_lock_hash, verify_v04_heldout_lock
+
+ROOT = Path(__file__).parents[1]
+LOCK_PATH = ROOT / "configs" / "v0.4.0_heldout_lock.yaml"
+ARTIFACT_ROOTS = (
+    ROOT / "data" / "raw" / "cifar100" / "cifar-100-python.tar.gz",
+    ROOT / "data" / "raw" / "eurosat",
+    ROOT / "data" / "raw" / "oxford_iiit_pet",
+    ROOT / "data" / "raw" / "cifar10",
+)
+
+
+@pytest.mark.skipif(
+    not all(path.exists() for path in ARTIFACT_ROOTS),
+    reason="v0.4 held-out source artifacts are not materialized in this checkout",
+)
+def test_prepared_v04_heldout_lock_verifies_and_remains_closed() -> None:
+    lock = loaded_yaml(LOCK_PATH)
+    verify_v04_heldout_lock(lock, root=ROOT, lock_path=LOCK_PATH, require_locked=False)
+    assert lock["status"] == "prepared"
+    assert lock["heldout"]["evaluation_allowed"] is False
+    assert lock["provenance"]["lock_sha256"] == heldout_lock_hash(lock)
+    manifest = json.loads(
+        (ROOT / "configs" / "splits" / "cifar100_heldout_split.json").read_text(encoding="utf-8")
+    )
+    assert manifest["heldout_count"] == 5000
+    assert manifest["calibration_overlap_count"] == 0
+    assert manifest["development_target_overlap_count"] == 0
