@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
+from .protocol import load_manifest
 from .provenance import canonical_hash, code_sha256, file_sha256, lock_sha256
 from .v03_protocol import validate_prompt_mapping
 from .v04_ood import verify_ood_manifest
@@ -55,14 +55,14 @@ def verify_v04_heldout_lock(
     parent = lock.get("parent_protocol_lock")
     if not isinstance(parent, dict):
         raise TypeError("v0.4 held-out lock is missing parent_protocol_lock")
-    parent_path = root_path / str(parent["path"])
+    parent_path = _repo_path(root_path, parent["path"], "parent protocol lock")
     parent_lock = _load_yaml(parent_path)
     if file_sha256(parent_path) != parent.get("file_sha256"):
         raise ValueError("v0.4 held-out parent lock file hash does not match")
     if lock_sha256(parent_lock) != parent.get("canonical_lock_sha256"):
         raise ValueError("v0.4 held-out parent lock canonical hash does not match")
 
-    config_path = root_path / str(provenance["config_path"])
+    config_path = _repo_path(root_path, provenance["config_path"], "held-out config")
     if file_sha256(config_path) != provenance.get("config_file_sha256"):
         raise ValueError("v0.4 held-out config file hash does not match")
     if canonical_hash(_load_yaml(config_path)) != provenance.get("config_sha256"):
@@ -71,21 +71,25 @@ def verify_v04_heldout_lock(
     code_files = provenance.get("code_files")
     if not isinstance(code_files, list) or not code_files:
         raise ValueError("v0.4 held-out code_files is missing")
+    for relative_path in code_files:
+        _repo_path(root_path, relative_path, "held-out code file")
     if code_sha256(root_path, tuple(str(path) for path in code_files)) != provenance.get("code_sha256"):
         raise ValueError("v0.4 held-out protocol code hash does not match")
 
     for relative_path, expected_hash in provenance.get("split_manifests", {}).items():
-        if file_sha256(root_path / str(relative_path)) != expected_hash:
+        split_path = _repo_path(root_path, relative_path, "held-out split manifest")
+        if file_sha256(split_path) != expected_hash:
             raise ValueError(f"v0.4 held-out split hash mismatch: {relative_path}")
     if verify_external_inputs:
         for relative_path, expected_hash in provenance.get("artifacts", {}).items():
-            if file_sha256(root_path / str(relative_path)) != expected_hash:
+            artifact_path = _repo_path(root_path, relative_path, "held-out artifact")
+            if file_sha256(artifact_path) != expected_hash:
                 raise ValueError(f"v0.4 held-out artifact hash mismatch: {relative_path}")
 
     prompt_mapping = lock.get("prompt_mapping")
     if not isinstance(prompt_mapping, dict):
         raise TypeError("v0.4 held-out prompt mapping is missing")
-    prompt_path = root_path / str(prompt_mapping["path"])
+    prompt_path = _repo_path(root_path, prompt_mapping["path"], "prompt mapping")
     if file_sha256(prompt_path) != prompt_mapping.get("sha256"):
         raise ValueError("v0.4 held-out prompt mapping hash does not match")
     validate_prompt_mapping(prompt_path)
@@ -107,9 +111,6 @@ def verify_v04_heldout_lock(
         "noise_s5",
         "jpeg_s5",
         "low_light_s5",
-        "ood_05",
-        "ood_10",
-        "ood_20",
     ]:
         raise ValueError("v0.4 held-out scenario contract is incorrect")
     if heldout.get("ood_sources") != ["eurosat", "oxford_iiit_pet", "cifar10"]:
@@ -118,31 +119,60 @@ def verify_v04_heldout_lock(
         raise ValueError("v0.4 held-out development reservation count is incorrect")
     if int(heldout.get("ood_selection_seed_offset", -1)) != 1_000_000:
         raise ValueError("v0.4 held-out OOD selection offset is incorrect")
+    if tuple(float(level) for level in heldout.get("ood_contamination_levels", [])) != (0.05, 0.1, 0.2):
+        raise ValueError("v0.4 held-out OOD contamination levels are incorrect")
     if heldout.get("evaluation_allowed") not in {False, True}:
         raise ValueError("v0.4 held-out evaluation_allowed must be explicit")
 
-    manifest_path = root_path / str(heldout["source_split_manifest"])
-    manifest = _load_json(manifest_path)
+    target_count = int(heldout.get("target_count", -1))
+    if target_count <= 0:
+        raise ValueError("v0.4 held-out target count must be positive")
+    manifest_path = _repo_path(root_path, heldout["source_split_manifest"], "held-out split manifest")
+    manifest = load_manifest(manifest_path)
     if manifest.get("dataset") != "cifar100" or manifest.get("role") != "heldout_target":
         raise ValueError("v0.4 held-out split manifest has the wrong role")
-    indices = manifest.get("heldout_indices", [])
+    raw_indices = manifest.get("heldout_indices", [])
+    if not isinstance(raw_indices, list):
+        raise TypeError("v0.4 held-out split indices must be a list")
+    try:
+        indices = [int(index) for index in raw_indices]
+    except (TypeError, ValueError) as error:
+        raise ValueError("v0.4 held-out split indices must be integers") from error
+    if len(set(indices)) != len(indices):
+        raise ValueError("v0.4 held-out split contains duplicate indices")
     if int(manifest.get("heldout_count", -1)) != len(indices):
         raise ValueError("v0.4 held-out split count does not match its indices")
-    if int(manifest.get("calibration_overlap_count", -1)) != 0:
-        raise ValueError("v0.4 held-out split overlaps source calibration")
-    if int(manifest.get("development_target_overlap_count", -1)) != 0:
-        raise ValueError("v0.4 held-out split overlaps development target")
-    parent_manifest_path = root_path / str(manifest["parent_manifest"])
-    parent_manifest = _load_json(parent_manifest_path)
+    if len(indices) != target_count:
+        raise ValueError("v0.4 held-out split count does not match the lock target_count")
+    parent_manifest_path = _repo_path(root_path, manifest["parent_manifest"], "held-out parent split manifest")
+    parent_manifest = load_manifest(parent_manifest_path)
+    label_count = int(parent_manifest.get("label_count", -1))
+    if label_count <= 0 or any(index < 0 or index >= label_count for index in indices):
+        raise ValueError("v0.4 held-out split contains an index outside the parent label range")
     if manifest.get("parent_manifest_sha256") != parent_manifest.get("manifest_sha256"):
         raise ValueError("v0.4 held-out split parent manifest hash does not match")
+    if manifest.get("parent_file_sha256") != file_sha256(parent_manifest_path):
+        raise ValueError("v0.4 held-out split parent file hash does not match")
+    if manifest.get("labels_sha256") != parent_manifest.get("labels_sha256"):
+        raise ValueError("v0.4 held-out split labels hash does not match the parent")
+    calibration_indices = {int(index) for index in parent_manifest.get("calibration_indices", [])}
+    development_target_indices = {int(index) for index in parent_manifest.get("target_indices", [])}
+    calibration_overlap = len(set(indices).intersection(calibration_indices))
+    development_target_overlap = len(set(indices).intersection(development_target_indices))
+    if int(manifest.get("calibration_overlap_count", -1)) != calibration_overlap or calibration_overlap != 0:
+        raise ValueError("v0.4 held-out split overlaps source calibration")
+    if int(manifest.get("development_target_overlap_count", -1)) != development_target_overlap or development_target_overlap != 0:
+        raise ValueError("v0.4 held-out split overlaps development target")
 
     pool_manifests = provenance.get("pool_manifests", {})
-    for relative_path in heldout.get("ood_pool_manifests", []):
+    pool_paths = heldout.get("ood_pool_manifests", [])
+    if not isinstance(pool_paths, list) or not pool_paths:
+        raise ValueError("v0.4 held-out OOD pool manifests are missing")
+    for relative_path in pool_paths:
         expected_hash = pool_manifests.get(str(relative_path))
         if expected_hash is None:
             raise ValueError(f"v0.4 held-out OOD pool manifest is not hashed: {relative_path}")
-        pool_path = root_path / str(relative_path)
+        pool_path = _repo_path(root_path, relative_path, "held-out OOD pool manifest")
         if file_sha256(pool_path) != expected_hash:
             raise ValueError(f"v0.4 held-out OOD pool manifest hash mismatch: {relative_path}")
         verify_ood_manifest(
@@ -153,17 +183,20 @@ def verify_v04_heldout_lock(
         )
 
 
+def _repo_path(root: Path, relative_path: object, label: str) -> Path:
+    raw = Path(str(relative_path))
+    if raw.is_absolute():
+        raise ValueError(f"{label} path must be repository-relative")
+    resolved = (root / raw).resolve()
+    if not resolved.is_relative_to(root):
+        raise ValueError(f"{label} path escapes the repository")
+    return resolved
+
+
 def _load_yaml(path: Path) -> dict[str, Any]:
     import yaml
 
     value = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(value, dict) or not value:
         raise ValueError(f"expected a non-empty YAML mapping at {path}")
-    return value
-
-
-def _load_json(path: Path) -> dict[str, Any]:
-    value = json.loads(path.read_text(encoding="utf-8"))
-    if not isinstance(value, dict):
-        raise TypeError(f"expected a JSON mapping at {path}")
     return value

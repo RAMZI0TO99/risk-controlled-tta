@@ -7,6 +7,7 @@ import pytest
 
 from rctta.provenance import loaded_yaml
 from rctta.v04_heldout import heldout_lock_hash, verify_v04_heldout_lock
+from scripts.audit_v04_heldout import _expected_keys
 from scripts.run_v04_heldout import (
     _development_reserved_indices,
     _heldout_selection_indices,
@@ -63,3 +64,10 @@ def test_heldout_ood_selection_excludes_development_reservation() -> None:
     selected = _heldout_selection_indices(10_000, 5_000, 0.20, 17, 1_000_000, reserved)
     assert len(selected) == 1_250
     assert reserved.isdisjoint(int(index) for index in selected)
+
+
+def test_heldout_audit_expected_matrix_is_complete() -> None:
+    lock = loaded_yaml(LOCK_PATH)
+    keys = _expected_keys(lock)
+    assert len(keys) == 1_500
+    assert len(set(keys)) == len(keys)
