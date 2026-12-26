@@ -35,7 +35,7 @@ from rctta.v04_ood import verify_ood_manifest
 from rctta.v04_protocol import verify_v04_protocol_lock
 
 DEFAULT_SEEDS = (17, 23)
-DEFAULT_ORDERS = ("random", "dirichlet")
+DEFAULT_ORDERS = ("random", "class_blocks", "dirichlet")
 KNOWN_DATASET = "cifar100"
 OOD_SOURCES = ("eurosat", "oxford_iiit_pet", "cifar10")
 CONTAMINATION_LEVELS = (0.05, 0.10, 0.20)
