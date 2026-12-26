@@ -84,8 +84,8 @@ multiplicity:
 provenance:
   schema_version: 1
   config_path: configs/v0.4.0_bounded.yaml
-  config_sha256: b8f2d74ecf678cffd7c1772b5c04efa9650acd6f7ee3b4f1dc2b929b8ff01a69
-  config_file_sha256: 2a50b55e85a3398d72e3472e95ffc422d104433257213c8b55cf113d6ab40e1c
+  config_sha256: d56feacfb1dce37014d12b2ada5b2cf38a6129d9f72985f2c9ff26e86f39206b
+  config_file_sha256: 2902b782ca1987f77b84a7c428053d21cfe95f87d3b800f2780a33347cb02432
   code_files:
   - scripts/build_cifar100_split.py
   - scripts/build_v04_ood_manifests.py
@@ -101,7 +101,13 @@ provenance:
   - src/rctta/v03_protocol.py
   - src/rctta/v04_ood.py
   - src/rctta/v04_protocol.py
-  code_sha256: 88629dc7a12e5547105b8a1b52cc0475eeb91da4cedcee75a1ece809a62e630e
+  - scripts/run_v04_bounded_matrix.py
+  - scripts/audit_v04_bounded.py
+  - src/rctta/config.py
+  - src/rctta/corruptions.py
+  - src/rctta/datasets.py
+  - src/rctta/evaluate.py
+  code_sha256: d721104a5fe12afd3bd7dfd0123a1fec3477fe0de4e34a19bf618efbd2e26864
   split_manifests:
     configs/splits/cifar100_split.json: 47933ee622e57f7922e099feaa1cae73174e03e703a0120a620103a53d95f564
   pool_manifests:
@@ -109,4 +115,4 @@ provenance:
   artifacts:
     data/raw/cifar100/cifar-100-python.tar.gz: 85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7
   parent_lock_sha256: 3c9e005ed7eb0bfeb9aaa10d8cb108b7036bfa53ecba5786d9b6f3477f5876cb
-  lock_sha256: bf69c006ffbb4c53748d44165b77c33fd19183087e144a706f173d11215aea30
+  lock_sha256: 9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279

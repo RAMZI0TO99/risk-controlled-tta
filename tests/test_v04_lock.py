@@ -6,15 +6,13 @@ import pytest
 import yaml
 
 from rctta.v04_protocol import verify_v04_protocol_lock
+from tests._artifact_guards import v04_source_artifacts_materialized
 
 ROOT = Path(__file__).parents[1]
 LOCK_PATH = ROOT / "configs" / "v0.4.0_protocol_lock.yaml"
-ARTIFACT_PATH = ROOT / "data" / "raw" / "cifar100" / "cifar-100-python.tar.gz"
-
-
 @pytest.mark.skipif(
-    not LOCK_PATH.is_file() or not ARTIFACT_PATH.is_file(),
-    reason="v0.4 lock or external CIFAR-100 artifact is not materialized",
+    not LOCK_PATH.is_file() or not v04_source_artifacts_materialized(ROOT),
+    reason="v0.4 lock or source replay datasets are not materialized",
 )
 def test_v04_prepared_lock_is_fail_closed_and_self_consistent() -> None:
     lock = yaml.safe_load(LOCK_PATH.read_text(encoding="utf-8"))
@@ -22,8 +20,8 @@ def test_v04_prepared_lock_is_fail_closed_and_self_consistent() -> None:
 
 
 @pytest.mark.skipif(
-    not LOCK_PATH.is_file() or not ARTIFACT_PATH.is_file(),
-    reason="v0.4 lock or external CIFAR-100 artifact is not materialized",
+    not LOCK_PATH.is_file() or not v04_source_artifacts_materialized(ROOT),
+    reason="v0.4 lock or source replay datasets are not materialized",
 )
 def test_v04_lock_rejects_absolute_paths() -> None:
     lock = yaml.safe_load(LOCK_PATH.read_text(encoding="utf-8"))

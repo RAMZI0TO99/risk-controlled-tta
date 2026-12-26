@@ -7,18 +7,12 @@ import pytest
 
 from rctta.provenance import file_sha256
 from rctta.v04_ood import OOD_SOURCES, build_ood_manifest, verify_ood_manifest
+from tests._artifact_guards import v04_source_artifacts_materialized
 
 ROOT = Path(__file__).parents[1]
 MANIFEST_PATH = ROOT / "configs" / "ood_pools" / "v0.4.0_ood_sources.json"
-ARTIFACT_ROOTS = (
-    ROOT / "data" / "raw" / "eurosat",
-    ROOT / "data" / "raw" / "oxford_iiit_pet",
-    ROOT / "data" / "raw" / "cifar10",
-)
-
-
 @pytest.mark.skipif(
-    not all(path.exists() for path in ARTIFACT_ROOTS),
+    not v04_source_artifacts_materialized(ROOT),
     reason="v0.4 OOD source pools are not materialized in this checkout",
 )
 def test_v04_ood_manifest_replays_all_sources() -> None:

@@ -1,0 +1,79 @@
+project:
+  name: risk-controlled-tta
+  output_root: results
+  data_root: data/raw
+  seed: 17
+model:
+  backend: open_clip
+  name: ViT-B-16
+  pretrained: openai
+  force_quick_gelu: true
+  device: cuda
+  precision: fp16
+  freeze_encoders: true
+datasets:
+  pilot:
+  - cifar100
+  ood_source: eurosat
+  ood_sources:
+  - eurosat
+  - oxford_iiit_pet
+  - cifar10
+  split_seed: 17
+  calibration_fraction: 0.15
+  target_fraction: 0.35
+stream:
+  orders:
+  - random
+  - class_blocks
+  - dirichlet
+  dirichlet_alpha: 0.3
+  dirichlet_num_slots: 20
+  ood_interleave: uniform
+  batch_size: 1
+  seed: 17
+adaptation:
+  method: gated_anchor_prototype
+  ema_rate: 0.05
+  anchor_cosine_floor: 0.98
+  visual_residual_scale: 4.0
+  max_logit_delta: 1.0
+  max_updates_per_class: 64
+  use_augmentation_agreement: true
+  use_ood_gate: true
+  shift_quantile: 0.9
+  confidence_quantile: 0.1
+  min_pseudolabel_precision: 0.9
+  agreement_threshold: 1.0
+  ood_quantile: 0.1
+evaluation:
+  metrics:
+  - accuracy
+  - macro_f1
+  - ece
+  - brier
+  - latency_ms
+  - gpu_memory_mb
+  - update_count
+  - prototype_drift
+  scenarios:
+  - clean
+  - blur_s5
+  - noise_s5
+  - jpeg_s5
+  - low_light_s5
+  contamination_levels:
+  - clean
+  - ood_05
+  - ood_10
+  - ood_20
+  target_limit: 5000
+  ood_limit: 1250
+  protocol_lock: configs/v0.4.0_heldout_lock.yaml
+  evaluation_phase: held_out
+heldout:
+  target_split_manifest: configs/splits/cifar100_heldout_split.json
+  target_split_role: unused_partition_from_development_manifest
+  ood_selection_seed_offset: 1000000
+  development_reservation_known_count: 128
+  ood_selection_method: exclude the locked development reservation, then apply numpy.default_rng(seed * 1000 + round(level * 100) + offset) to the remaining source indices

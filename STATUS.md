@@ -588,13 +588,79 @@ resamples. The regenerated intervals are in
 - No target labels are consumed by the adaptation code. They are used only by
   the evaluation receipt.
 
+## v0.4 bounded development matrix
+
+The prepared v0.4 lock now binds the bounded evaluator and receipt auditor.
+The source-only OOD gate uses `ood_quantile: 0.1` after the initial 0.95
+setting admitted CIFAR-10 items. This stricter setting was selected from the
+known CIFAR-100 calibration pool before the rerun.
+
+Commit `113501330c8b03b82f610de7af50ee09e2483475` regenerated the full bounded
+matrix with all five locked seeds, random, class-block, and true Dirichlet
+orders, clean streams, and 5%, 10%, and 20% contamination from EuroSAT,
+Oxford-IIIT Pet, and CIFAR-10. The run contains 300 method receipts and 30
+selection manifests under
+`results/dev_matrix/v0.4_bounded_cifar100`.
+
+The fail-closed audit passed 15 checks. It found one consistent clean Git
+revision, 300 unique receipts, one fixed target ID set across all seeds and
+orders, valid selection-manifest hashes, finite metrics, zero accepted OOD
+items, zero OOD updates, and zero OOD cache occupancy. All 135 gated rows with
+contamination remain safe rejections. The current anchor-constrained scale
+4.0 setting produced no known-label prediction changes in this bounded sample,
+so the locked `change_or_safe_rejection` policy passes through its safe-
+rejection branch. This conservative behavior remains a limitation to review
+before held-out evaluation.
+
+The full corruption matrix was generated at commit
+`b71e06763db9f39fd0c4cb947648ad8b99683829`. It contains 1,500 receipts and
+passes the 16-check audit at
+`results/dev_matrix/v0.4_corruption_cifar100/receipt_audit.json`. The exact
+review commands and limitations are recorded in `V0.4_REVIEW_PACKET.md`.
+
+## v0.4 held-out lock preparation
+
+The prepared held-out lock is on draft PR #12 at commit
+`46dc86dc3c18eb0b40e6f671b949e622a97b9e62`.
+`configs/splits/cifar100_heldout_split.json` contains the 5,000 indices from
+the unused partition of the development CIFAR-100 split. Its manifest SHA is
+`11cd944f02a68a3cbb893b68b5da7c0025ba4016760d14e14f323d84a69c470d`, and its
+file SHA is
+`5475c3a9b75cbae89df39b0e23a44627b104596bf9412662a484d73359aa2a22`.
+
+The held-out lock is
+`configs/v0.4.0_heldout_lock.yaml` with lock SHA
+`9b9211743c59ac92c090a788c25597e9a036d127e8dec5d5dc4bb137042fc974`. It
+binds the v0.4 development lock, prompt mapping, both split manifests, the
+three OOD pool sources, the CIFAR-100 archive, and the held-out evaluator.
+Its status is `prepared` and `evaluation_allowed` is `false`.
+
+`uv run python scripts/run_v04_heldout.py --dry-run` returns `CLOSED` without
+requiring external datasets. A normal held-out invocation fails closed before
+loading the model when its external inputs are absent. The held-out audit
+script also requires an explicitly opened lock. No held-out receipts have been
+generated.
+
+The OOD selection scopes are now documented in `V0.4_OOD_SELECTION.md`. The
+pool manifest's 3,500-item count is the full CIFAR-100 target partition. The
+bounded development cap and held-out development reservation both use 128
+known items, with the held-out evaluator excluding the deterministic development
+reservation before applying its offset seed. The regression coverage is in
+`tests/test_v04_ood_selection_contract.py` and does not change the existing
+receipts or open the held-out lock.
+
+The v0.4 lock also received a line-ending repair documented in
+`V0.4_LINE_ENDINGS.md`. All lock-bound source files are now LF in the clean
+checkout, and the development lock SHA is
+`9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279`. The
+prepared held-out lock is
+`9b9211743c59ac92c090a788c25597e9a036d127e8dec5d5dc4bb137042fc974` and
+remains closed. Bounded receipts must be regenerated at the repaired commit.
+
 ## Next actions
 
-1. Review and merge `codex/v0.3.1-maintenance` into `main` if the maintenance
-   documentation should become part of the default branch. The published
-   `v0.3.1` tag and asset remain immutable.
-2. Keep v0.3.1 as the reproducibility baseline while defining the v0.4
-   development question, data contract, and acceptance criteria.
-3. Do not start another held-out evaluation until its development lock,
-   receipt audit, and external review scope are recorded.
-
+1. Obtain an independent review of PR #11's development receipts and PR #12's
+   held-out lock before changing the held-out status.
+2. Keep the held-out evaluator closed until both reviews and the final lock
+   update pass. The v0.3.1 release and all prior release artifacts remain
+   immutable.

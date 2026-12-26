@@ -1,0 +1,146 @@
+version: 1
+status: prepared
+protocol_name: risk-controlled-tta
+protocol_cycle: v0.4.0
+evaluation_phase: held_out
+parent_protocol_lock:
+  path: configs/v0.4.0_protocol_lock.yaml
+  file_sha256: 77036653fa95e44c02f50a6554569bfbfe12ff5d1022359fa31ca4332f0e5c67
+  canonical_lock_sha256: 9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279
+datasets:
+- cifar100
+methods:
+- frozen
+- gated
+stream_orders:
+- random
+- class_blocks
+- dirichlet
+seeds:
+- 17
+- 23
+- 29
+- 31
+- 37
+prompt_mapping:
+  path: configs/prompt_mappings.yaml
+  sha256: e9bdd88ba080529db6a915c2bc00911f0ed5419a782301581120c8c68911d8f8
+fixed_splits:
+- dataset: cifar100
+  path: configs/splits/cifar100_split.json
+  sha256: 47933ee622e57f7922e099feaa1cae73174e03e703a0120a620103a53d95f564
+- dataset: cifar100
+  path: configs/splits/cifar100_heldout_split.json
+  sha256: 5475c3a9b75cbae89df39b0e23a44627b104596bf9412662a484d73359aa2a22
+stream_contract:
+  orders:
+  - random
+  - class_blocks
+  - dirichlet
+  dirichlet_alpha: 0.3
+  dirichlet_num_slots: 20
+  ood_interleave: uniform
+  stream_seeds:
+  - 17
+  - 23
+  - 29
+  - 31
+  - 37
+target_label_policy: evaluation_only
+threshold_policy: source_calibration_only
+external_inputs_must_be_hash_verified: true
+absolute_paths_forbidden_in_lock: true
+ood_sources:
+- eurosat
+- oxford_iiit_pet
+- cifar10
+heldout:
+  source_split_manifest: configs/splits/cifar100_heldout_split.json
+  source_split_role: unused_partition_from_development_manifest
+  target_count: 5000
+  corruption_severity: 5
+  corruptions:
+  - blur
+  - noise
+  - jpeg
+  - low_light
+  ood_sources:
+  - eurosat
+  - oxford_iiit_pet
+  - cifar10
+  ood_contamination_levels:
+  - 0.05
+  - 0.1
+  - 0.2
+  scenarios:
+  - clean
+  - blur_s5
+  - noise_s5
+  - jpeg_s5
+  - low_light_s5
+  - ood_05
+  - ood_10
+  - ood_20
+  ood_pool_manifests:
+  - configs/ood_pools/v0.4.0_ood_sources.json
+  ood_selection_seed_offset: 1000000
+  evaluation_allowed: false
+  development_reservation_known_count: 128
+acceptance:
+  method: gated
+  metrics:
+    accuracy:
+      direction: maximize
+      margin: 0.01
+    ece:
+      direction: minimize
+      margin: 0.02
+    brier:
+      direction: minimize
+      margin: 0.02
+  max_ood_updates: 0
+  max_ood_admissions: 0
+  max_ood_cache_occupancy: 0
+  max_prototype_drift: 0.02
+  min_known_prediction_change_rate: 0.0001
+  prediction_change_policy: change_or_safe_rejection
+  safe_rejection_requires_no_ood: true
+multiplicity:
+  method: holm
+  alpha: 0.05
+  family: dataset_scenario_order
+provenance:
+  schema_version: 1
+  config_path: configs/v0.4.0_heldout.yaml
+  config_sha256: da9cbc60c44d82388d7856ad673ca48e21cef1950efa20333626e6e0f9021d74
+  config_file_sha256: 94bf195d4c3275ab475bb4999cd617861e8a03c3a6e5967b05e1d6ce5c0a2c6e
+  code_files:
+  - scripts/build_cifar100_heldout_split.py
+  - scripts/run_v04_heldout.py
+  - scripts/audit_v04_heldout.py
+  - src/rctta/adaptation.py
+  - src/rctta/config.py
+  - src/rctta/corruptions.py
+  - src/rctta/datasets.py
+  - src/rctta/evaluate.py
+  - src/rctta/metrics.py
+  - src/rctta/model.py
+  - src/rctta/prompts.py
+  - src/rctta/provenance.py
+  - src/rctta/splits.py
+  - src/rctta/stream_eval.py
+  - src/rctta/streams.py
+  - src/rctta/v03_datasets.py
+  - src/rctta/v03_protocol.py
+  - src/rctta/v04_heldout.py
+  - src/rctta/v04_ood.py
+  - src/rctta/v04_protocol.py
+  code_sha256: d0c6b1d087924c53375eab99fa34beac576dccd85124b0f5fe9ff8d92ed89121
+  split_manifests:
+    configs/splits/cifar100_split.json: 47933ee622e57f7922e099feaa1cae73174e03e703a0120a620103a53d95f564
+    configs/splits/cifar100_heldout_split.json: 5475c3a9b75cbae89df39b0e23a44627b104596bf9412662a484d73359aa2a22
+  pool_manifests:
+    configs/ood_pools/v0.4.0_ood_sources.json: a20052030bc4b32035d796b4e8071b4cce739c57a6c4369cb6004bce512dc7e8
+  artifacts:
+    data/raw/cifar100/cifar-100-python.tar.gz: 85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7
+  lock_sha256: 9b9211743c59ac92c090a788c25597e9a036d127e8dec5d5dc4bb137042fc974
