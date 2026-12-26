@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import json
 from pathlib import Path
 
@@ -71,3 +72,33 @@ def test_heldout_audit_expected_matrix_is_complete() -> None:
     keys = _expected_keys(lock)
     assert len(keys) == 1_500
     assert len(set(keys)) == len(keys)
+
+
+def test_heldout_lock_requires_artifact_bindings() -> None:
+    lock = loaded_yaml(LOCK_PATH)
+    mutated = copy.deepcopy(lock)
+    del mutated["provenance"]["artifacts"]
+    mutated["provenance"]["lock_sha256"] = heldout_lock_hash(mutated)
+    with pytest.raises(ValueError, match="artifact hashes are missing"):
+        verify_v04_heldout_lock(
+            mutated,
+            root=ROOT,
+            lock_path=LOCK_PATH,
+            require_locked=False,
+            verify_external_inputs=False,
+        )
+
+
+def test_heldout_lock_requires_manifest_count_to_match_target_count() -> None:
+    lock = loaded_yaml(LOCK_PATH)
+    mutated = copy.deepcopy(lock)
+    mutated["heldout"]["target_count"] = 4_999
+    mutated["provenance"]["lock_sha256"] = heldout_lock_hash(mutated)
+    with pytest.raises(ValueError, match="does not match the lock target_count"):
+        verify_v04_heldout_lock(
+            mutated,
+            root=ROOT,
+            lock_path=LOCK_PATH,
+            require_locked=False,
+            verify_external_inputs=False,
+        )
