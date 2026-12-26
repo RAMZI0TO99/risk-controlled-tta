@@ -204,6 +204,8 @@ runs pytest and Ruff, and replays all four verification commands
 - [REPRODUCE.md](REPRODUCE.md) — Clean-room verification procedure for `v0.2.0-final`.
 - [AUDIT.md](AUDIT.md) — Scientific, receipt, and protocol audit record.
 - [STATUS.md](STATUS.md) — Implementation and evidence state.
+- [V0.2.1_MAINTENANCE.md](V0.2.1_MAINTENANCE.md) — Post-release audit-hardening
+  work and verification record.
 - [BUILD_PLAN.md](BUILD_PLAN.md) — Build plan and engineering decisions.
 - [IEEE_Risk_Controlled_TTA_VLM_Research_Proposal.md](IEEE_Risk_Controlled_TTA_VLM_Research_Proposal.md) — Research proposal.
 - [LICENSE](LICENSE) — MIT License.

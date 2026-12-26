@@ -4,9 +4,11 @@ Verifies lock provenance and path containment, recomputes metrics and paired
 hierarchical non-inferiority Holm p-values directly from observations.npz,
 verifies all 45 unique OOD selection manifests (30 unique dev manifests across
 120 dev OOD receipts and 15 unique held-out manifests across 30 held-out OOD
-receipts), enforces H2/L7 telemetry invariants across all 400 receipts, and
-optionally validates configs/final_protocol_lock.yaml. Emits deterministic,
-host-path-free JSON and Markdown reports.
+receipts), recomputes development OOD metrics from observations.npz, checks
+summary JSON/CSV row parity against receipts, enforces H2/L7 telemetry
+invariants across all 400 receipts, and optionally validates
+configs/final_protocol_lock.yaml. Emits deterministic, host-path-free JSON and
+Markdown reports.
 """
 
 from __future__ import annotations
@@ -22,6 +24,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+from sklearn.metrics import roc_auc_score, roc_curve
 
 from rctta.metrics import (
     classification_metrics,
@@ -60,6 +63,112 @@ EXPECTED_HELDOUT_ACCEPTANCE_KEYS = frozenset(
         "noninferiority_holm",
     }
 )
+SUMMARY_KEY_FIELDS = ("dataset", "scenario", "stream_order", "seed", "method")
+OPTIONAL_SUMMARY_FIELDS = frozenset(
+    {
+        "ood_auroc",
+        "ood_fpr95",
+        "adaptation_rate",
+        "update_rate",
+        "final_prototype_drift",
+        "prediction_change_rate",
+        "positive_cache_size",
+        "negative_cache_size",
+        "total_samples",
+        "known_samples",
+        "ood_samples",
+        "accepted_known_count",
+        "accepted_ood_count",
+        "updated_known_count",
+        "updated_ood_count",
+        "rejected_known_count",
+        "rejected_ood_count",
+        "known_adaptation_rate",
+        "ood_adaptation_rate",
+        "known_update_rate",
+        "ood_update_rate",
+        "known_prediction_change_rate",
+        "ood_prediction_change_rate",
+        "known_inference_adapted_count",
+        "ood_inference_adapted_count",
+        "rejected_shift_known_count",
+        "rejected_shift_ood_count",
+        "rejected_confidence_known_count",
+        "rejected_confidence_ood_count",
+        "rejected_agreement_known_count",
+        "rejected_agreement_ood_count",
+        "rejected_ood_known_count",
+        "rejected_ood_ood_count",
+        "ood_cache_occupancy",
+        "positive_inserted_count",
+        "positive_inserted_known_count",
+        "positive_inserted_ood_count",
+        "negative_inserted_count",
+        "negative_inserted_known_count",
+        "negative_inserted_ood_count",
+        "positive_evicted_count",
+        "positive_evicted_known_count",
+        "positive_evicted_ood_count",
+        "negative_evicted_count",
+        "negative_evicted_known_count",
+        "negative_evicted_ood_count",
+        "positive_cache_known_size",
+        "positive_cache_ood_size",
+        "positive_cache_untracked_size",
+        "negative_cache_known_size",
+        "negative_cache_ood_size",
+        "negative_cache_untracked_size",
+        "prediction_change_rate_known",
+        "prediction_change_rate_ood",
+    }
+)
+HELDOUT_SUMMARY_FIELDS = frozenset(
+    {
+        "run_id",
+        "dataset",
+        "scenario",
+        "stream_order",
+        "seed",
+        "method",
+        "accuracy",
+        "macro_f1",
+        "ece",
+        "brier",
+        "samples",
+        "known_count",
+        "ood_count",
+        "final_prototype_drift",
+        "known_prediction_change_rate",
+        "updated_ood_count",
+        "accepted_ood_count",
+        "ood_cache_occupancy",
+        "holm_adjusted_p_value",
+        "holm_reject_all",
+        "scenario_manifest_sha256",
+    }
+)
+DEV_SUMMARY_FIELDS = frozenset(
+    {
+        "run_id",
+        "dataset",
+        "scenario",
+        "stream_order",
+        "seed",
+        "method",
+        "accuracy",
+        "macro_f1",
+        "ece",
+        "brier",
+        "elapsed_seconds",
+        "peak_gpu_memory_mb",
+        "known_count",
+        "ood_count",
+        "scenario_manifest_sha256",
+        "threshold_artifact_sha256",
+        "samples",
+    }
+) | OPTIONAL_SUMMARY_FIELDS
+_MISSING_SUMMARY_VALUE = object()
 
 
 def parse_args() -> argparse.Namespace:
@@ -132,6 +241,154 @@ def _integer(value: object) -> int | None:
         return int(value)
     except (TypeError, ValueError, OverflowError):
         return None
+
+
+def _receipt_summary_value(record: dict[str, Any], field: str) -> object:
+    """Return the flat-summary value represented by a receipt field."""
+
+    if field in record:
+        return record[field]
+    multiplicity = record.get("multiplicity")
+    if isinstance(multiplicity, dict) and field in multiplicity:
+        return multiplicity[field]
+    metrics = record.get("metrics")
+    if isinstance(metrics, dict) and field in metrics:
+        return metrics[field]
+    if isinstance(metrics, dict) and field == "known_count":
+        return metrics.get("known_samples")
+    if isinstance(metrics, dict) and field == "ood_count":
+        return metrics.get("ood_samples")
+    if field in OPTIONAL_SUMMARY_FIELDS:
+        return None
+    return _MISSING_SUMMARY_VALUE
+
+
+def _summary_values_equal(left: object, right: object) -> bool:
+    """Compare JSON/CSV values while treating null and NaN as equivalent."""
+
+    if left is _MISSING_SUMMARY_VALUE or right is _MISSING_SUMMARY_VALUE:
+        return False
+    if isinstance(left, bool) or isinstance(right, bool):
+        return isinstance(left, bool) and isinstance(right, bool) and left is right
+    if isinstance(left, str) or isinstance(right, str):
+        return left is not None and right is not None and str(left) == str(right)
+    if left is None or right is None:
+        left_nan = isinstance(left, (float, np.floating)) and bool(np.isnan(left))
+        right_nan = isinstance(right, (float, np.floating)) and bool(np.isnan(right))
+        return (left is None and right is None) or (left is None and right_nan) or (
+            right is None and left_nan
+        )
+    left_number = _finite(left)
+    right_number = _finite(right)
+    if left_number is None and right_number is None:
+        try:
+            return bool(left == right)
+        except (TypeError, ValueError):
+            return False
+    if left_number is None or right_number is None:
+        return False
+    return bool(np.isclose(left_number, right_number, atol=1e-10, rtol=1e-10))
+
+
+def _load_summary_rows(path: Path) -> list[dict[str, object]]:
+    """Load a flat summary while preserving nulls from JSON and CSV."""
+
+    if path.suffix.lower() == ".json":
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(payload, list) or not all(isinstance(row, dict) for row in payload):
+            raise TypeError("summary JSON must contain a list of objects")
+        return [dict(row) for row in payload]
+    if path.suffix.lower() == ".csv":
+        frame = pd.read_csv(path)
+        return [dict(row) for row in frame.to_dict(orient="records")]
+    raise ValueError(f"unsupported summary format: {path.suffix}")
+
+
+def _summary_receipt_parity(
+    summary_path: Path,
+    records: dict[tuple[str, str, str, int, str], dict[str, Any]],
+    *,
+    label: str,
+    expected_fields: set[str] | None = None,
+) -> list[str]:
+    """Check every flat summary row against its receipt by identity."""
+
+    failures: list[str] = []
+    if not summary_path.is_file():
+        return [f"{label}: missing {summary_path.name}"]
+    try:
+        rows = _load_summary_rows(summary_path)
+    except (OSError, json.JSONDecodeError, TypeError, ValueError, pd.errors.ParserError) as error:
+        return [f"{label}: failed to read {summary_path.name}: {error}"]
+
+    summary_by_key: dict[tuple[str, str, str, int, str], dict[str, object]] = {}
+    inferred_fields: set[str] = set()
+    for index, row in enumerate(rows):
+        inferred_fields.update(row)
+        if expected_fields is not None and set(row) != expected_fields:
+            failures.append(
+                f"{label}: row {index} fields differ from the locked summary schema"
+            )
+        try:
+            key = tuple(
+                str(row[field]) if field != "seed" else int(row[field])
+                for field in SUMMARY_KEY_FIELDS
+            )
+        except (KeyError, TypeError, ValueError, OverflowError) as error:
+            failures.append(f"{label}: row {index} has invalid identity: {error}")
+            continue
+        if key in summary_by_key:
+            failures.append(f"{label}: duplicate summary key {key}")
+        summary_by_key[key] = row
+
+    expected_keys = set(records)
+    actual_keys = set(summary_by_key)
+    for key in sorted(expected_keys - actual_keys):
+        failures.append(f"{label}: missing summary row for {key}")
+    for key in sorted(actual_keys - expected_keys):
+        failures.append(f"{label}: unexpected summary row for {key}")
+    if len(rows) != len(records):
+        failures.append(f"{label}: rows={len(rows)} receipts={len(records)}")
+
+    if expected_fields is None:
+        expected_fields = inferred_fields
+
+    for key in sorted(expected_keys & actual_keys):
+        record = records[key]
+        row = summary_by_key[key]
+        for field in expected_fields:
+            summary_value = row.get(field, _MISSING_SUMMARY_VALUE)
+            receipt_value = _receipt_summary_value(record, field)
+            if not _summary_values_equal(receipt_value, summary_value):
+                if receipt_value is _MISSING_SUMMARY_VALUE:
+                    detail = "receipt has no represented field"
+                elif summary_value is _MISSING_SUMMARY_VALUE:
+                    detail = "summary row is missing the field"
+                else:
+                    detail = f"receipt={receipt_value!r} summary={summary_value!r}"
+                failures.append(
+                    f"{label}: {key} {field}: {detail}"
+                )
+    return failures
+
+
+def _recompute_ood_metrics(arrays: dict[str, np.ndarray]) -> tuple[float | None, float | None]:
+    """Recompute AUROC and FPR95 using the locked stress-matrix convention."""
+
+    try:
+        scores = np.asarray(arrays["ood_scores"], dtype=np.float64)
+        labels = np.asarray(arrays["ood_labels"], dtype=np.int8)
+    except (KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"missing or invalid OOD observation arrays: {error}") from error
+    if scores.ndim != 1 or labels.ndim != 1 or scores.shape != labels.shape:
+        raise ValueError("ood_scores and ood_labels must be one-dimensional and equally sized")
+    if len(np.unique(labels)) < 2:
+        return None, None
+    auroc = float(roc_auc_score(labels, scores))
+    fpr, tpr, _ = roc_curve(labels, scores)
+    at_95 = np.flatnonzero(tpr >= 0.95)
+    fpr95 = float(fpr[at_95[0]]) if len(at_95) else 1.0
+    return auroc, fpr95
 
 
 def _metric_value(probabilities: np.ndarray, targets: np.ndarray, metric: str) -> float:
@@ -909,10 +1166,21 @@ def audit_heldout_deep(
                     if bool(row.get("holm_reject")) is not expected_vals["holm_reject"]:
                         failures.append(f"heldout {source_label} {ikey} holm_reject mismatch")
 
+    for summary_name in ("summary.csv", "summary.json"):
+        failures.extend(
+            _summary_receipt_parity(
+                heldout_root / summary_name,
+                keyed_records,
+                label=f"heldout {summary_name}",
+                expected_fields=set(HELDOUT_SUMMARY_FIELDS),
+            )
+        )
+
     summary = {
         "receipts": len(keyed_records),
         "expected_receipts": len(expected_keys),
         "paired_intervals": len(recomputed_intervals),
+        "summary_files": ["summary.csv", "summary.json"],
         "git_revisions": sorted(git_revisions),
         "run_ids": sorted(run_ids),
     }
@@ -1123,6 +1391,29 @@ def audit_dev_deep(
         with np.load(obs_path) as loaded:
             arrays = {name: np.asarray(loaded[name]).copy() for name in loaded.files}
 
+        if scenario.startswith("ood_"):
+            try:
+                recomputed_auroc, recomputed_fpr95 = _recompute_ood_metrics(arrays)
+            except ValueError as error:
+                failures.append(f"{rel_label}: {error}")
+            else:
+                for metric_name, expected_value in (
+                    ("ood_auroc", recomputed_auroc),
+                    ("ood_fpr95", recomputed_fpr95),
+                ):
+                    observed_value = _finite(record.get(metric_name))
+                    if expected_value is None:
+                        if observed_value is not None:
+                            failures.append(
+                                f"{rel_label}: {metric_name} should be null for a single-class OOD label set"
+                            )
+                    elif observed_value is None or not np.isclose(
+                        observed_value, expected_value, atol=1e-12, rtol=0.0
+                    ):
+                        failures.append(
+                            f"{rel_label}: {metric_name} disagrees with observations.npz"
+                        )
+
         if "item_source" not in arrays or "ood_labels" not in arrays:
             failures.append(f"{rel_label}: observations.npz missing item_source or ood_labels")
         elif not np.array_equal(
@@ -1304,11 +1595,22 @@ def audit_dev_deep(
         if not (obs_sum == expected_sum_rel or obs_sum.endswith("/" + expected_sum_rel)):
             failures.append(f"dev receipt_audit.json: summary not bound to {expected_sum_rel}")
 
+    for summary_name in ("summary.csv", "summary.json"):
+        failures.extend(
+            _summary_receipt_parity(
+                dev_root / summary_name,
+                keyed_records,
+                label=f"dev {summary_name}",
+                expected_fields=set(DEV_SUMMARY_FIELDS),
+            )
+        )
+
     summary = {
         "receipts": len(keyed_records),
         "expected_receipts": len(expected_keys),
         "clean_gated_receipts": clean_gated_count,
         "ood_receipts": ood_receipt_count,
+        "summary_files": ["summary.csv", "summary.json"],
         "git_revisions": sorted(git_revisions),
         "run_ids": sorted(run_ids),
     }
