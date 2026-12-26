@@ -612,6 +612,12 @@ so the locked `change_or_safe_rejection` policy passes through its safe-
 rejection branch. This conservative behavior remains a limitation to review
 before held-out evaluation.
 
+The full corruption matrix was generated at commit
+`675a9468ffbd0e15df452dfd0d76e95b7e671503`. It contains 1,500 receipts and
+passes the 16-check audit at
+`results/dev_matrix/v0.4_corruption_cifar100/receipt_audit.json`. The exact
+review commands and limitations are recorded in `V0.4_REVIEW_PACKET.md`.
+
 ## v0.4 held-out lock preparation
 
 The prepared held-out lock is on draft PR #12 at commit
