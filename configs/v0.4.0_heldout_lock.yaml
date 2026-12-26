@@ -31,7 +31,7 @@ fixed_splits:
   sha256: 47933ee622e57f7922e099feaa1cae73174e03e703a0120a620103a53d95f564
 - dataset: cifar100
   path: configs/splits/cifar100_heldout_split.json
-  sha256: 7b20785f6530f27b364ffe0203b019a27ef0f49207957d400e812e835a79138b
+  sha256: 5475c3a9b75cbae89df39b0e23a44627b104596bf9412662a484d73359aa2a22
 stream_contract:
   orders:
   - random
@@ -138,9 +138,9 @@ provenance:
   code_sha256: ecca6002e295abf889ac07ace3f6939c5716caa3c246b9608f5263d5646f036d
   split_manifests:
     configs/splits/cifar100_split.json: 47933ee622e57f7922e099feaa1cae73174e03e703a0120a620103a53d95f564
-    configs/splits/cifar100_heldout_split.json: 7b20785f6530f27b364ffe0203b019a27ef0f49207957d400e812e835a79138b
+    configs/splits/cifar100_heldout_split.json: 5475c3a9b75cbae89df39b0e23a44627b104596bf9412662a484d73359aa2a22
   pool_manifests:
     configs/ood_pools/v0.4.0_ood_sources.json: a20052030bc4b32035d796b4e8071b4cce739c57a6c4369cb6004bce512dc7e8
   artifacts:
     data/raw/cifar100/cifar-100-python.tar.gz: 85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7
-  lock_sha256: 9674b39f4013070873123ea02676a9eb7181534957355f42d0741244ba07d3d5
+  lock_sha256: 631636cf8bf1c0734b16b4387e2ee7620ae7d674a8077d6dba5ef8c8ac9e4d5d

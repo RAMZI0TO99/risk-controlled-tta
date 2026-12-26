@@ -626,11 +626,11 @@ The prepared held-out lock is on draft PR #12 at commit
 the unused partition of the development CIFAR-100 split. Its manifest SHA is
 `11cd944f02a68a3cbb893b68b5da7c0025ba4016760d14e14f323d84a69c470d`, and its
 file SHA is
-`7b20785f6530f27b364ffe0203b019a27ef0f49207957d400e812e835a79138b`.
+`5475c3a9b75cbae89df39b0e23a44627b104596bf9412662a484d73359aa2a22`.
 
 The held-out lock is
 `configs/v0.4.0_heldout_lock.yaml` with lock SHA
-`9674b39f4013070873123ea02676a9eb7181534957355f42d0741244ba07d3d5`. It
+`631636cf8bf1c0734b16b4387e2ee7620ae7d674a8077d6dba5ef8c8ac9e4d5d`. It
 binds the v0.4 development lock, prompt mapping, both split manifests, the
 three OOD pool sources, the CIFAR-100 archive, and the held-out evaluator.
 Its status is `prepared` and `evaluation_allowed` is `false`.
@@ -653,7 +653,7 @@ The v0.4 lock also received a line-ending repair documented in
 checkout, and the development lock SHA is
 `9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279`. The
 prepared held-out lock is
-`9674b39f4013070873123ea02676a9eb7181534957355f42d0741244ba07d3d5` and
+`631636cf8bf1c0734b16b4387e2ee7620ae7d674a8077d6dba5ef8c8ac9e4d5d` and
 remains closed. Bounded receipts must be regenerated at the repaired commit.
 
 ## Next actions
