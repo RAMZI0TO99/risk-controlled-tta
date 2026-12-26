@@ -588,13 +588,37 @@ resamples. The regenerated intervals are in
 - No target labels are consumed by the adaptation code. They are used only by
   the evaluation receipt.
 
+## v0.4 bounded development matrix
+
+The prepared v0.4 lock now binds the bounded evaluator and receipt auditor.
+The source-only OOD gate uses `ood_quantile: 0.1` after the initial 0.95
+setting admitted CIFAR-10 items. This stricter setting was selected from the
+known CIFAR-100 calibration pool before the rerun.
+
+Commit `113501330c8b03b82f610de7af50ee09e2483475` regenerated the full bounded
+matrix with all five locked seeds, random, class-block, and true Dirichlet
+orders, clean streams, and 5%, 10%, and 20% contamination from EuroSAT,
+Oxford-IIIT Pet, and CIFAR-10. The run contains 300 method receipts and 30
+selection manifests under
+`results/dev_matrix/v0.4_bounded_cifar100`.
+
+The fail-closed audit passed 15 checks. It found one consistent clean Git
+revision, 300 unique receipts, one fixed target ID set across all seeds and
+orders, valid selection-manifest hashes, finite metrics, zero accepted OOD
+items, zero OOD updates, and zero OOD cache occupancy. All 135 gated rows with
+contamination remain safe rejections. The current anchor-constrained scale
+4.0 setting produced no known-label prediction changes in this bounded sample,
+so the locked `change_or_safe_rejection` policy passes through its safe-
+rejection branch. This conservative behavior remains a limitation to review
+before held-out evaluation.
+
 ## Next actions
 
-1. Review and merge `codex/v0.3.1-maintenance` into `main` if the maintenance
-   documentation should become part of the default branch. The published
-   `v0.3.1` tag and asset remain immutable.
-2. Keep v0.3.1 as the reproducibility baseline while defining the v0.4
-   development question, data contract, and acceptance criteria.
-3. Do not start another held-out evaluation until its development lock,
-   receipt audit, and external review scope are recorded.
+1. Add the locked held-out corruption scenarios and their evaluator without
+   opening the held-out gate.
+2. Run the corruption development slice, audit its receipts, and obtain an
+   independent review of the v0.4 protocol and package.
+3. Keep the held-out evaluator closed until the corruption audit, external
+   review, and final lock update all pass. The v0.3.1 release and all prior
+   release artifacts remain immutable.
 
