@@ -5,8 +5,8 @@ protocol_cycle: v0.4.0
 evaluation_phase: held_out
 parent_protocol_lock:
   path: configs/v0.4.0_protocol_lock.yaml
-  file_sha256: fdd9b7f402514d0ffc7fadabe0eeb81f61f319f904d670b02854d6494e3ed4d2
-  canonical_lock_sha256: 019e77ebac3c0920e6d0792cc67367a9e54adb17678b612e34aef59a37f8e9e9
+  file_sha256: 77036653fa95e44c02f50a6554569bfbfe12ff5d1022359fa31ca4332f0e5c67
+  canonical_lock_sha256: 9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279
 datasets:
 - cifar100
 methods:
@@ -143,4 +143,4 @@ provenance:
     configs/ood_pools/v0.4.0_ood_sources.json: a20052030bc4b32035d796b4e8071b4cce739c57a6c4369cb6004bce512dc7e8
   artifacts:
     data/raw/cifar100/cifar-100-python.tar.gz: 85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7
-  lock_sha256: d72ec56ff6b88a27efcb9da66f8f9818d08d574aaa8c8cdc008b16baf64cc60a
+  lock_sha256: 9674b39f4013070873123ea02676a9eb7181534957355f42d0741244ba07d3d5

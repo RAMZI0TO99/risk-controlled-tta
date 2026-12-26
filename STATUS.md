@@ -630,7 +630,7 @@ file SHA is
 
 The held-out lock is
 `configs/v0.4.0_heldout_lock.yaml` with lock SHA
-`d72ec56ff6b88a27efcb9da66f8f9818d08d574aaa8c8cdc008b16baf64cc60a`. It
+`9674b39f4013070873123ea02676a9eb7181534957355f42d0741244ba07d3d5`. It
 binds the v0.4 development lock, prompt mapping, both split manifests, the
 three OOD pool sources, the CIFAR-100 archive, and the held-out evaluator.
 Its status is `prepared` and `evaluation_allowed` is `false`.
@@ -648,6 +648,14 @@ reservation before applying its offset seed. The regression coverage is in
 `tests/test_v04_ood_selection_contract.py` and does not change the existing
 receipts or open the held-out lock.
 
+The v0.4 lock also received a line-ending repair documented in
+`V0.4_LINE_ENDINGS.md`. All lock-bound source files are now LF in the clean
+checkout, and the development lock SHA is
+`9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279`. The
+prepared held-out lock is
+`9674b39f4013070873123ea02676a9eb7181534957355f42d0741244ba07d3d5` and
+remains closed. Bounded receipts must be regenerated at the repaired commit.
+
 ## Next actions
 
 1. Obtain an independent review of PR #11's development receipts and PR #12's
@@ -655,4 +663,3 @@ receipts or open the held-out lock.
 2. Keep the held-out evaluator closed until both reviews and the final lock
    update pass. The v0.3.1 release and all prior release artifacts remain
    immutable.
-
