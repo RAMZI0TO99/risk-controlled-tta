@@ -169,6 +169,7 @@ def _build_synthetic_heldout_env(tmp_path: Path, *, scenario: str = "clean") -> 
             "known_samples": 4,
             "ood_samples": ood_n,
             "total_samples": total_n,
+            "samples": total_n,
             "accepted_known_count": 0,
             "accepted_ood_count": 0,
             "updated_known_count": 0,
@@ -253,6 +254,37 @@ def _build_synthetic_heldout_env(tmp_path: Path, *, scenario: str = "clean") -> 
     }
     receipt_path = receipt_dir / "receipt.json"
     _write_json(receipt_path, receipt)
+
+    summary_row = {
+        key: receipt[key]
+        for key in ("run_id", "dataset", "scenario", "stream_order", "seed", "method")
+    }
+    summary_row.update(
+        {
+            key: receipt["metrics"].get(key)
+            for key in (
+                "accuracy",
+                "macro_f1",
+                "ece",
+                "brier",
+                "samples",
+                "known_count",
+                "ood_count",
+                "final_prototype_drift",
+                "known_prediction_change_rate",
+                "updated_ood_count",
+                "accepted_ood_count",
+                "ood_cache_occupancy",
+            )
+        }
+    )
+    summary_row["known_count"] = receipt.get("known_count", receipt["known_samples"])
+    summary_row["ood_count"] = receipt.get("ood_count", receipt["ood_samples"])
+    summary_row["holm_adjusted_p_value"] = multiplicity["holm_adjusted_p_value"]
+    summary_row["holm_reject_all"] = multiplicity["holm_reject_all"]
+    summary_row["scenario_manifest_sha256"] = receipt["scenario_manifest_sha256"]
+    _write_json(ho_root / "summary.json", [summary_row])
+    pd.DataFrame([summary_row]).to_csv(ho_root / "summary.csv", index=False)
 
     pi_rows = [
         {
@@ -604,3 +636,89 @@ def test_dotted_output_stem_resolves_without_truncation(tmp_path: Path) -> None:
     )
     assert json_from_md == json_path
     assert md_from_md == md_path
+
+
+def test_summary_receipt_parity_checks_json_and_csv_rows(tmp_path: Path) -> None:
+    record = {
+        "run_id": "run1",
+        "dataset": "eurosat",
+        "scenario": "clean",
+        "stream_order": "random",
+        "seed": 17,
+        "method": "gated",
+        "scenario_manifest_sha256": "a" * 64,
+        "metrics": {"accuracy": 0.5, "samples": 4},
+    }
+    key = ("eurosat", "clean", "random", 17, "gated")
+    records = {key: record}
+    row = {
+        "run_id": "run1",
+        "dataset": "eurosat",
+        "scenario": "clean",
+        "stream_order": "random",
+        "seed": 17,
+        "method": "gated",
+        "scenario_manifest_sha256": "a" * 64,
+        "accuracy": 0.5,
+        "samples": 4,
+    }
+    json_path = tmp_path / "summary.json"
+    _write_json(json_path, [row])
+    csv_path = tmp_path / "summary.csv"
+    pd.DataFrame([row]).to_csv(csv_path, index=False)
+
+    schema = set(row)
+    assert VRI._summary_receipt_parity(
+        json_path, records, label="json", expected_fields=schema
+    ) == []
+    assert VRI._summary_receipt_parity(
+        csv_path, records, label="csv", expected_fields=schema
+    ) == []
+
+    truncated = {key: value for key, value in row.items() if key != "accuracy"}
+    _write_json(json_path, [truncated])
+    failures = VRI._summary_receipt_parity(
+        json_path, records, label="json", expected_fields=schema
+    )
+    assert any("fields differ" in failure for failure in failures)
+
+    row["unexpected_field"] = 1
+    _write_json(json_path, [row])
+    failures = VRI._summary_receipt_parity(
+        json_path, records, label="json", expected_fields=schema
+    )
+    assert any("fields differ" in failure for failure in failures)
+
+    row.pop("unexpected_field")
+    row["accuracy"] = 0.6
+    _write_json(json_path, [row])
+    failures = VRI._summary_receipt_parity(json_path, records, label="json")
+    assert any("accuracy" in failure for failure in failures)
+
+    row["accuracy"] = 0.5
+    row["holm_reject_all"] = False
+    record["multiplicity"] = {"holm_reject_all": True}
+    _write_json(json_path, [row])
+    failures = VRI._summary_receipt_parity(json_path, records, label="json")
+    assert any("holm_reject_all" in failure for failure in failures)
+
+
+def test_recompute_ood_metrics_uses_observation_scores_and_labels() -> None:
+    auroc, fpr95 = VRI._recompute_ood_metrics(
+        {
+            "ood_scores": np.array([0.1, 0.2, 0.8, 0.9], dtype=np.float32),
+            "ood_labels": np.array([0, 1, 0, 1], dtype=np.int8),
+        }
+    )
+    assert auroc is not None and np.isclose(auroc, 0.75)
+    assert fpr95 is not None and np.isclose(fpr95, 0.5)
+
+
+def test_recompute_ood_metrics_rejects_mismatched_observation_shapes() -> None:
+    with pytest.raises(ValueError, match="equally sized"):
+        VRI._recompute_ood_metrics(
+            {
+                "ood_scores": np.array([0.1, 0.2], dtype=np.float32),
+                "ood_labels": np.array([0], dtype=np.int8),
+            }
+        )
