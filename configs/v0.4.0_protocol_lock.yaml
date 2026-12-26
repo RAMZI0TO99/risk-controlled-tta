@@ -1,0 +1,107 @@
+version: 1
+status: prepared
+protocol_name: risk-controlled-tta
+protocol_cycle: v0.4.0
+evaluation_phase: development
+parent_protocol_lock:
+  path: configs/v0.3.0_protocol_lock.yaml
+  file_sha256: e65013ef45541bb1bce03f40842032b275e27bf5127dd4d8686c68b069975796
+  canonical_lock_sha256: 3c9e005ed7eb0bfeb9aaa10d8cb108b7036bfa53ecba5786d9b6f3477f5876cb
+datasets:
+- cifar100
+methods:
+- frozen
+- gated
+stream_orders:
+- random
+- class_blocks
+- dirichlet
+seeds:
+- 17
+- 23
+- 29
+- 31
+- 37
+prompt_mapping:
+  path: configs/prompt_mappings.yaml
+  sha256: e9bdd88ba080529db6a915c2bc00911f0ed5419a782301581120c8c68911d8f8
+fixed_splits:
+- dataset: cifar100
+  path: configs/splits/cifar100_split.json
+  sha256: 47933ee622e57f7922e099feaa1cae73174e03e703a0120a620103a53d95f564
+stream_contract:
+  orders:
+  - random
+  - class_blocks
+  - dirichlet
+  dirichlet_alpha: 0.3
+  dirichlet_num_slots: 20
+  ood_interleave: uniform
+  stream_seeds:
+  - 17
+  - 23
+  - 29
+  - 31
+  - 37
+target_label_policy: evaluation_only
+threshold_policy: source_calibration_only
+external_inputs_must_be_hash_verified: true
+absolute_paths_forbidden_in_lock: true
+ood_sources:
+- eurosat
+- oxford_iiit_pet
+- cifar10
+development:
+  known_dataset: cifar100
+  target_split_manifest: configs/splits/cifar100_split.json
+  ood_pool_manifests: []
+  ood_pool_generation_required: true
+  heldout_lock_status: closed
+  heldout_evaluation_allowed: false
+acceptance:
+  method: gated
+  metrics:
+    accuracy:
+      direction: maximize
+      margin: 0.01
+    ece:
+      direction: minimize
+      margin: 0.02
+    brier:
+      direction: minimize
+      margin: 0.02
+  max_ood_updates: 0
+  max_ood_admissions: 0
+  max_ood_cache_occupancy: 0
+  max_prototype_drift: 0.02
+  prediction_change_policy: change_or_safe_rejection
+  safe_rejection_requires_no_ood: true
+multiplicity:
+  method: holm
+  alpha: 0.05
+  family: dataset_scenario_order
+provenance:
+  schema_version: 1
+  config_path: configs/v0.4.0_bounded.yaml
+  config_sha256: b8f2d74ecf678cffd7c1772b5c04efa9650acd6f7ee3b4f1dc2b929b8ff01a69
+  config_file_sha256: 2a50b55e85a3398d72e3472e95ffc422d104433257213c8b55cf113d6ab40e1c
+  code_files:
+  - scripts/build_cifar100_split.py
+  - src/rctta/adaptation.py
+  - src/rctta/metrics.py
+  - src/rctta/model.py
+  - src/rctta/prompts.py
+  - src/rctta/provenance.py
+  - src/rctta/splits.py
+  - src/rctta/stream_eval.py
+  - src/rctta/streams.py
+  - src/rctta/v03_datasets.py
+  - src/rctta/v03_protocol.py
+  - src/rctta/v04_protocol.py
+  code_sha256: 996fd8945301753fad7920e296485a98a3fb294713a28eebd009db76ae1f487f
+  split_manifests:
+    configs/splits/cifar100_split.json: 47933ee622e57f7922e099feaa1cae73174e03e703a0120a620103a53d95f564
+  artifacts:
+    data/raw/cifar100/cifar-100-python.tar.gz: 85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7
+  parent_lock_sha256: 3c9e005ed7eb0bfeb9aaa10d8cb108b7036bfa53ecba5786d9b6f3477f5876cb
+  lock_sha256: 8b20ab6700982103a4d0701a6367c44d3a58ce9013a581711dc1ac40ed3c0319
