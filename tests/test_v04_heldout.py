@@ -7,11 +7,29 @@ import pytest
 
 from rctta.provenance import loaded_yaml
 from rctta.v04_heldout import heldout_lock_hash, verify_v04_heldout_lock
-from scripts.run_v04_heldout import _development_reserved_indices, _heldout_selection_indices
+from scripts.run_v04_heldout import (
+    _development_reserved_indices,
+    _heldout_selection_indices,
+    _load_contract,
+)
 from tests._artifact_guards import v04_source_artifacts_materialized
 
 ROOT = Path(__file__).parents[1]
 LOCK_PATH = ROOT / "configs" / "v0.4.0_heldout_lock.yaml"
+
+
+def test_heldout_dry_run_does_not_require_external_sources() -> None:
+    config, lock = _load_contract(
+        ROOT,
+        ROOT / "configs" / "v0.4.0_heldout.yaml",
+        LOCK_PATH,
+        True,
+    )
+    assert config["evaluation"]["target_limit"] == 5000
+    assert lock["status"] == "prepared"
+    assert lock["heldout"]["evaluation_allowed"] is False
+
+
 @pytest.mark.skipif(
     not v04_source_artifacts_materialized(ROOT),
     reason="v0.4 held-out source artifacts are not materialized in this checkout",

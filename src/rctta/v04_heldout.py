@@ -23,6 +23,7 @@ def verify_v04_heldout_lock(
     root: str | Path,
     lock_path: str | Path,
     require_locked: bool = False,
+    verify_external_inputs: bool = True,
 ) -> None:
     """Verify the v0.4 held-out lock and all bound inputs.
 
@@ -76,9 +77,10 @@ def verify_v04_heldout_lock(
     for relative_path, expected_hash in provenance.get("split_manifests", {}).items():
         if file_sha256(root_path / str(relative_path)) != expected_hash:
             raise ValueError(f"v0.4 held-out split hash mismatch: {relative_path}")
-    for relative_path, expected_hash in provenance.get("artifacts", {}).items():
-        if file_sha256(root_path / str(relative_path)) != expected_hash:
-            raise ValueError(f"v0.4 held-out artifact hash mismatch: {relative_path}")
+    if verify_external_inputs:
+        for relative_path, expected_hash in provenance.get("artifacts", {}).items():
+            if file_sha256(root_path / str(relative_path)) != expected_hash:
+                raise ValueError(f"v0.4 held-out artifact hash mismatch: {relative_path}")
 
     prompt_mapping = lock.get("prompt_mapping")
     if not isinstance(prompt_mapping, dict):
@@ -147,7 +149,7 @@ def verify_v04_heldout_lock(
             pool_path,
             root=root_path,
             prompt_mapping_sha256=str(prompt_mapping["sha256"]),
-            verify_sources=True,
+            verify_sources=verify_external_inputs,
         )
 
 

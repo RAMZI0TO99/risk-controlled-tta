@@ -630,13 +630,14 @@ file SHA is
 
 The held-out lock is
 `configs/v0.4.0_heldout_lock.yaml` with lock SHA
-`631636cf8bf1c0734b16b4387e2ee7620ae7d674a8077d6dba5ef8c8ac9e4d5d`. It
+`9b9211743c59ac92c090a788c25597e9a036d127e8dec5d5dc4bb137042fc974`. It
 binds the v0.4 development lock, prompt mapping, both split manifests, the
 three OOD pool sources, the CIFAR-100 archive, and the held-out evaluator.
 Its status is `prepared` and `evaluation_allowed` is `false`.
 
-`uv run python scripts/run_v04_heldout.py --dry-run` returns `CLOSED`. A normal
-held-out invocation fails closed before loading the model. The held-out audit
+`uv run python scripts/run_v04_heldout.py --dry-run` returns `CLOSED` without
+requiring external datasets. A normal held-out invocation fails closed before
+loading the model when its external inputs are absent. The held-out audit
 script also requires an explicitly opened lock. No held-out receipts have been
 generated.
 
@@ -653,7 +654,7 @@ The v0.4 lock also received a line-ending repair documented in
 checkout, and the development lock SHA is
 `9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279`. The
 prepared held-out lock is
-`631636cf8bf1c0734b16b4387e2ee7620ae7d674a8077d6dba5ef8c8ac9e4d5d` and
+`9b9211743c59ac92c090a788c25597e9a036d127e8dec5d5dc4bb137042fc974` and
 remains closed. Bounded receipts must be regenerated at the repaired commit.
 
 ## Next actions

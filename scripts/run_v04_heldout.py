@@ -138,7 +138,13 @@ def _load_contract(root: Path, config_path: Path, lock_path: Path, dry_run: bool
     lock_path = lock_path if lock_path.is_absolute() else root / lock_path
     config = load_config(config_path)
     lock = loaded_yaml(lock_path)
-    verify_v04_heldout_lock(lock, root=root, lock_path=lock_path, require_locked=not dry_run)
+    verify_v04_heldout_lock(
+        lock,
+        root=root,
+        lock_path=lock_path,
+        require_locked=not dry_run,
+        verify_external_inputs=not dry_run,
+    )
     if config_path.resolve() != (root / lock["provenance"]["config_path"]).resolve():
         raise ValueError("held-out config does not match the v0.4 held-out lock")
     return config, lock
