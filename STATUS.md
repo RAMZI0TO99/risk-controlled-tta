@@ -640,6 +640,14 @@ held-out invocation fails closed before loading the model. The held-out audit
 script also requires an explicitly opened lock. No held-out receipts have been
 generated.
 
+The OOD selection scopes are now documented in `V0.4_OOD_SELECTION.md`. The
+pool manifest's 3,500-item count is the full CIFAR-100 target partition. The
+bounded development cap and held-out development reservation both use 128
+known items, with the held-out evaluator excluding the deterministic development
+reservation before applying its offset seed. The regression coverage is in
+`tests/test_v04_ood_selection_contract.py` and does not change the existing
+receipts or open the held-out lock.
+
 ## Next actions
 
 1. Obtain an independent review of PR #11's development receipts and PR #12's
