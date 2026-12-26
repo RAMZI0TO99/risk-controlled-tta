@@ -76,12 +76,31 @@ def verify_v04_heldout_lock(
     if code_sha256(root_path, tuple(str(path) for path in code_files)) != provenance.get("code_sha256"):
         raise ValueError("v0.4 held-out protocol code hash does not match")
 
-    for relative_path, expected_hash in provenance.get("split_manifests", {}).items():
+    split_manifests = provenance.get("split_manifests")
+    if not isinstance(split_manifests, dict) or not split_manifests:
+        raise ValueError("v0.4 held-out split manifest hashes are missing")
+    fixed_splits = lock.get("fixed_splits")
+    if not isinstance(fixed_splits, list) or not fixed_splits:
+        raise ValueError("v0.4 held-out fixed_splits are missing")
+    for fixed_split in fixed_splits:
+        if not isinstance(fixed_split, dict) or "path" not in fixed_split or "sha256" not in fixed_split:
+            raise ValueError("v0.4 held-out fixed split entry is invalid")
+        relative_path = str(fixed_split["path"])
+        expected_hash = str(fixed_split["sha256"])
+        if split_manifests.get(relative_path) != expected_hash:
+            raise ValueError(f"v0.4 held-out fixed split hash is not bound: {relative_path}")
         split_path = _repo_path(root_path, relative_path, "held-out split manifest")
         if file_sha256(split_path) != expected_hash:
             raise ValueError(f"v0.4 held-out split hash mismatch: {relative_path}")
+    for relative_path, expected_hash in split_manifests.items():
+        split_path = _repo_path(root_path, relative_path, "held-out split manifest")
+        if file_sha256(split_path) != expected_hash:
+            raise ValueError(f"v0.4 held-out split hash mismatch: {relative_path}")
+    artifacts = provenance.get("artifacts")
+    if not isinstance(artifacts, dict) or not artifacts:
+        raise ValueError("v0.4 held-out artifact hashes are missing")
     if verify_external_inputs:
-        for relative_path, expected_hash in provenance.get("artifacts", {}).items():
+        for relative_path, expected_hash in artifacts.items():
             artifact_path = _repo_path(root_path, relative_path, "held-out artifact")
             if file_sha256(artifact_path) != expected_hash:
                 raise ValueError(f"v0.4 held-out artifact hash mismatch: {relative_path}")
@@ -164,7 +183,9 @@ def verify_v04_heldout_lock(
     if int(manifest.get("development_target_overlap_count", -1)) != development_target_overlap or development_target_overlap != 0:
         raise ValueError("v0.4 held-out split overlaps development target")
 
-    pool_manifests = provenance.get("pool_manifests", {})
+    pool_manifests = provenance.get("pool_manifests")
+    if not isinstance(pool_manifests, dict) or not pool_manifests:
+        raise ValueError("v0.4 held-out OOD pool manifest hashes are missing")
     pool_paths = heldout.get("ood_pool_manifests", [])
     if not isinstance(pool_paths, list) or not pool_paths:
         raise ValueError("v0.4 held-out OOD pool manifests are missing")
