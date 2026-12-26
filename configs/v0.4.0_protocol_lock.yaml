@@ -54,7 +54,8 @@ ood_sources:
 development:
   known_dataset: cifar100
   target_split_manifest: configs/splits/cifar100_split.json
-  ood_pool_manifests: []
+  ood_pool_manifests:
+  - configs/ood_pools/v0.4.0_ood_sources.json
   ood_pool_generation_required: true
   heldout_lock_status: closed
   heldout_evaluation_allowed: false
@@ -87,6 +88,7 @@ provenance:
   config_file_sha256: 2a50b55e85a3398d72e3472e95ffc422d104433257213c8b55cf113d6ab40e1c
   code_files:
   - scripts/build_cifar100_split.py
+  - scripts/build_v04_ood_manifests.py
   - src/rctta/adaptation.py
   - src/rctta/metrics.py
   - src/rctta/model.py
@@ -97,11 +99,14 @@ provenance:
   - src/rctta/streams.py
   - src/rctta/v03_datasets.py
   - src/rctta/v03_protocol.py
+  - src/rctta/v04_ood.py
   - src/rctta/v04_protocol.py
-  code_sha256: 996fd8945301753fad7920e296485a98a3fb294713a28eebd009db76ae1f487f
+  code_sha256: 88629dc7a12e5547105b8a1b52cc0475eeb91da4cedcee75a1ece809a62e630e
   split_manifests:
     configs/splits/cifar100_split.json: 47933ee622e57f7922e099feaa1cae73174e03e703a0120a620103a53d95f564
+  pool_manifests:
+    configs/ood_pools/v0.4.0_ood_sources.json: a20052030bc4b32035d796b4e8071b4cce739c57a6c4369cb6004bce512dc7e8
   artifacts:
     data/raw/cifar100/cifar-100-python.tar.gz: 85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7
   parent_lock_sha256: 3c9e005ed7eb0bfeb9aaa10d8cb108b7036bfa53ecba5786d9b6f3477f5876cb
-  lock_sha256: 8b20ab6700982103a4d0701a6367c44d3a58ce9013a581711dc1ac40ed3c0319
+  lock_sha256: bf69c006ffbb4c53748d44165b77c33fd19183087e144a706f173d11215aea30

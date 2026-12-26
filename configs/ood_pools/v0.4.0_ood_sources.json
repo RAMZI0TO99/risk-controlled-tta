@@ -1,0 +1,56 @@
+{
+  "schema_version": 1,
+  "protocol_cycle": "v0.4.0",
+  "target_dataset": "cifar100",
+  "known_split_manifest": "configs/splits/cifar100_split.json",
+  "known_target_count": 3500,
+  "sources": [
+    {
+      "dataset": "eurosat",
+      "split": "full",
+      "relative_root": "data/raw",
+      "source_count": 27000,
+      "source_labels_sha256": "cc3cc058f3e4add1b75e352064247b051f1f98d0a54cb4eda40d3e261b65b4e7",
+      "class_count": 10,
+      "prompt_mapping_path": "configs/prompt_mappings.yaml",
+      "prompt_mapping_sha256": "e9bdd88ba080529db6a915c2bc00911f0ed5419a782301581120c8c68911d8f8"
+    },
+    {
+      "dataset": "oxford_iiit_pet",
+      "split": "test",
+      "relative_root": "data/raw",
+      "source_count": 3669,
+      "source_labels_sha256": "d81929cfdba8815e5cb095a51f64dab651898c832acad5635876f124e6dc28aa",
+      "class_count": 37,
+      "prompt_mapping_path": "configs/prompt_mappings.yaml",
+      "prompt_mapping_sha256": "e9bdd88ba080529db6a915c2bc00911f0ed5419a782301581120c8c68911d8f8"
+    },
+    {
+      "dataset": "cifar10",
+      "split": "test",
+      "relative_root": "data/raw",
+      "source_count": 10000,
+      "source_labels_sha256": "cbb7365de8ed11f05cc4c3a1e7f78144127c5e851efd83762fb18202461230bb",
+      "class_count": 10,
+      "prompt_mapping_path": "configs/prompt_mappings.yaml",
+      "prompt_mapping_sha256": "e9bdd88ba080529db6a915c2bc00911f0ed5419a782301581120c8c68911d8f8"
+    }
+  ],
+  "selection_contract": {
+    "stream_seeds": [
+      17,
+      23,
+      29,
+      31,
+      37
+    ],
+    "contamination_levels": [
+      0.05,
+      0.1,
+      0.2
+    ],
+    "selection_seed_formula": "seed * 1000 + round(level * 100)",
+    "selection_method": "numpy.default_rng(seed).permutation(source_count)[:ceil(level/(1-level)*known_count)]"
+  },
+  "manifest_sha256": "46d7da82dd2fe41f691853b9a51e1c8ff740bbb0c91d881ffce7b8b7d87b1831"
+}
