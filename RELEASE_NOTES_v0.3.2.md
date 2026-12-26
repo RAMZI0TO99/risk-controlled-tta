@@ -33,3 +33,10 @@ evidence unchanged.
 
 This is a packaging and reproducibility correction. It does not claim new model
 inference or changed metrics.
+## Live Phase 2 audit
+
+The public asset was downloaded again from GitHub and replayed from fresh
+bytes. The live asset metadata, manifest, complete source package, line-ending
+policy, CIFAR-100 hash, six extracted-package tests, Ruff, `uv lock --check`,
+held-out receipt audit, OOD safety, and Git LFS checks all passed. The complete
+report is `PHASE2_LIVE_AUDIT_v0.3.2.md`.
