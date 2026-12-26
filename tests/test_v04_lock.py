@@ -9,15 +9,22 @@ from rctta.v04_protocol import verify_v04_protocol_lock
 
 ROOT = Path(__file__).parents[1]
 LOCK_PATH = ROOT / "configs" / "v0.4.0_protocol_lock.yaml"
+ARTIFACT_PATH = ROOT / "data" / "raw" / "cifar100" / "cifar-100-python.tar.gz"
 
 
-@pytest.mark.skipif(not LOCK_PATH.is_file(), reason="v0.4 lock is not prepared")
+@pytest.mark.skipif(
+    not LOCK_PATH.is_file() or not ARTIFACT_PATH.is_file(),
+    reason="v0.4 lock or external CIFAR-100 artifact is not materialized",
+)
 def test_v04_prepared_lock_is_fail_closed_and_self_consistent() -> None:
     lock = yaml.safe_load(LOCK_PATH.read_text(encoding="utf-8"))
     verify_v04_protocol_lock(lock, root=ROOT, lock_path=LOCK_PATH)
 
 
-@pytest.mark.skipif(not LOCK_PATH.is_file(), reason="v0.4 lock is not prepared")
+@pytest.mark.skipif(
+    not LOCK_PATH.is_file() or not ARTIFACT_PATH.is_file(),
+    reason="v0.4 lock or external CIFAR-100 artifact is not materialized",
+)
 def test_v04_lock_rejects_absolute_paths() -> None:
     lock = yaml.safe_load(LOCK_PATH.read_text(encoding="utf-8"))
     lock["fixed_splits"][0]["path"] = "D:/outside/split.json"
