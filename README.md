@@ -43,6 +43,16 @@ documentation, configuration locks, split/selection manifests, all 320
 development receipts, all 80 held-out receipts, paired intervals, audits,
 gates, deep integrity audit report, and `PACKAGE_MANIFEST.json`.
 
+## Maintenance release (`v0.2.1`)
+
+The `v0.2.1` maintenance release preserves the `v0.2.0-final` protocol lock
+and its 400 receipt evidence. It hardens `scripts/verify_release_integrity.py`
+with explicit development and held-out summary schemas, full CSV/JSON parity
+checks, and direct recomputation of development OOD metrics from receipt
+sidecars. The maintenance regression suite contains 39 tests and the package
+includes `V0.2.1_MAINTENANCE.md` with the audit scope, commands, results, and
+deferred protocol-level work.
+
 ## Verified results (`v0.2.0-final`)
 
 - The regenerated development matrix (`results/stress_matrix/final_v0.2.0_scale4_dev`)

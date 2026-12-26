@@ -1,4 +1,4 @@
-"""Deterministically build and self-verify the v0.2.0 release results package."""
+"""Deterministically build and self-verify a release results package."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from pathlib import Path
 
 from rctta.provenance import file_sha256, loaded_yaml, lock_sha256
 
-FIXED_ZIP_TIME = (2026, 12, 23, 0, 0, 0)
+FIXED_ZIP_TIME = (2026, 12, 26, 0, 0, 0)
 ROOT_FILES = (
     ".gitattributes",
     "AUDIT.md",
@@ -23,6 +23,7 @@ ROOT_FILES = (
     "README.md",
     "REPRODUCE.md",
     "STATUS.md",
+    "V0.2.1_MAINTENANCE.md",
     "pyproject.toml",
     "uv.lock",
 )
@@ -44,9 +45,9 @@ HISTORICAL_SCALE20_FILES = (
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--lock", type=Path, default=Path("configs/final_protocol_lock.yaml"))
-    parser.add_argument("--package-name", default="final_results_v0.2.0_scale4_2026-12-23")
+    parser.add_argument("--package-name", default="final_results_v0.2.1_scale4_2026-12-26")
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts"))
-    parser.add_argument("--created-utc", default="2026-12-23T00:00:00+00:00")
+    parser.add_argument("--created-utc", default="2026-12-26T00:00:00+00:00")
     return parser.parse_args()
 
 
