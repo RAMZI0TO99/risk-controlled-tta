@@ -8,7 +8,8 @@ release for `RAMZI0TO99/risk-controlled-tta`.
 - Release URL: <https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.2.1>
 - Tag: `v0.2.1`
 - Tag object: `584822b6d4a6fd287c3d705d310af395665a8da1`
-- Tag and `main` commit: `9e0395a69320f6f5cdbf700535648d5da49b240c`
+- Release tag commit: `9e0395a69320f6f5cdbf700535648d5da49b240c`
+- Audit-baseline `main` commit: `9e0395a69320f6f5cdbf700535648d5da49b240c`
 - Release state: published, non-draft, non-prerelease
 
 ## Public asset verification
