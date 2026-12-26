@@ -53,6 +53,16 @@ input materializer in `scripts/bootstrap_clean_room.py`.
 The procedure and current limitations are recorded in
 `V0.3.0_BOOTSTRAP.md`.
 
+## Next cycle after v0.3.1
+
+The v0.3.1 package is the frozen reproducibility baseline. The next
+engineering slice is defined in `V0.4.0_PLAN.md`. It proposes a bounded
+CIFAR-100 known-domain development study with EuroSAT, Oxford-IIIT Pet, and
+CIFAR-10 as explicit OOD controls. The new lock, split manifests, prompt
+mapping, and source-only calibration contract must be audited before any
+held-out run. No v0.4 result may modify the v0.3.1 receipt directories or
+published asset.
+
 ## Current protocol state (`v0.2.0-final`)
 
 Release `v0.2.0-final` completes all post-audit protocol, telemetry,
