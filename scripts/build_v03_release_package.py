@@ -1,4 +1,4 @@
-"""Build and self-verify the deterministic v0.3.1 maintenance package."""
+"""Build and self-verify the deterministic v0.3.2 maintenance package."""
 
 from __future__ import annotations
 
@@ -29,6 +29,8 @@ ROOT_FILES = (
     "V0.3.0_BOUNDED_MATRIX.md",
     "V0.3.0_HELDOUT.md",
     "V0.3.1_MAINTENANCE.md",
+    "V0.3.2_MAINTENANCE.md",
+    "REPRODUCE_V0.3.2.md",
     "pyproject.toml",
     "uv.lock",
 )
@@ -51,7 +53,7 @@ SCRIPT_FILES = (
     "scripts/run_v03_bounded_matrix.py",
     "scripts/run_v03_heldout.py",
 )
-TEST_FILES = ("tests/test_v03_protocol.py",)
+TEST_FILES = ("tests/test_v03_protocol.py", "tests/test_v032_packaging.py")
 TEXT_SUFFIXES = {".json", ".lock", ".md", ".py", ".toml", ".txt", ".yaml", ".yml"}
 EXCLUDED_PARTS = {"__pycache__", ".pytest_cache", ".ruff_cache"}
 EXCLUDED_SUFFIXES = {".pyc", ".pyo"}
@@ -67,7 +69,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--pool-root", type=Path, default=POOL_ROOT)
     parser.add_argument(
-        "--package-name", default="v0.3.1_heldout_cifar100_maintenance_2026-12-26"
+        "--package-name", default="v0.3.2_heldout_cifar100_maintenance_2026-12-26"
     )
     parser.add_argument("--output-dir", type=Path, default=Path("artifacts"))
     parser.add_argument("--created-utc", default="2026-12-26T00:00:00Z")
@@ -123,6 +125,16 @@ def _add_input(inputs: dict[str, Path], source: Path, destination: str, root: Pa
     inputs[normalized] = source
 
 
+def collect_source_inputs(root: Path) -> dict[str, Path]:
+    """Return every regular source file shipped under ``src/rctta``."""
+
+    source_root = root / "src" / "rctta"
+    inputs: dict[str, Path] = {}
+    for source in _directory_files(source_root, root):
+        inputs[source.relative_to(root).as_posix()] = source
+    return inputs
+
+
 def collect_inputs(root: Path, lock: dict, results_root: Path, pool_root: Path) -> dict[str, Path]:
     inputs: dict[str, Path] = {}
     for relative in (*ROOT_FILES, *CONFIG_FILES, *SCRIPT_FILES, *TEST_FILES):
@@ -130,6 +142,15 @@ def collect_inputs(root: Path, lock: dict, results_root: Path, pool_root: Path) 
 
     for relative in lock["provenance"]["code_files"]:
         _add_input(inputs, root / str(relative), str(relative), root)
+
+    # Include the complete source package. The v0.3.1 archive only copied the
+    # lock-listed provenance files, which omitted package metadata and runtime
+    # modules such as ``src/rctta/__init__.py`` and ``src/rctta/protocol.py``.
+    # That omission made clean-room lint and script replay depend on the source
+    # checkout's editable install. Keep the lock-listed files authoritative for
+    # receipt provenance while shipping every regular source file in the ZIP.
+    for relative, source in collect_source_inputs(root).items():
+        _add_input(inputs, source, relative, root)
 
     results_root = results_root if results_root.is_absolute() else root / results_root
     for source in _directory_files(results_root, root):
@@ -152,7 +173,7 @@ def _review_text(lock: dict, audit: dict, package_name: str) -> str:
     checks = audit.get("checks", [])
     passed = sum(item.get("status") == "pass" for item in checks)
     return (
-        "# v0.3.1 maintenance review package\n\n"
+        "# v0.3.2 maintenance review package\n\n"
         "This archive repairs the v0.3.0 held-out review package while keeping "
         "its evaluation evidence unchanged.\n\n"
         f"- Package name: `{package_name}`\n"
@@ -166,7 +187,8 @@ def _review_text(lock: dict, audit: dict, package_name: str) -> str:
         f"- Held-out audit: `{passed}/{len(checks)}` checks passed with "
         f"`{len(audit.get('errors', []))}` errors\n\n"
         "The builder normalizes text line endings explicitly and includes the "
-        "tracked v0.3 CI workflow and protocol test. The ZIP excludes raw "
+        "complete tracked v0.3 source package, CI workflow, and protocol test. "
+        "The ZIP excludes raw "
         "datasets and model weights. Materialize CIFAR-100 separately and "
         "verify the SHA-256 recorded in the held-out lock.\n\n"
         "This is a provenance and packaging maintenance release. It does not "

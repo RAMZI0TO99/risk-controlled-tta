@@ -1,6 +1,20 @@
 # Project status
 
-Updated 2026-12-26 (`v0.2.1` published; v0.3.0 cycle started).
+Updated 2026-12-26 (`v0.3.2` corrective maintenance package prepared from the
+immutable v0.3.1 release).
+
+## v0.3.2 corrective maintenance
+
+The v0.3.1 release remains immutable. A fresh live replay found that its ZIP
+copied only the lock-listed `src/rctta` files, omitting package metadata and
+runtime modules such as `src/rctta/__init__.py`, `protocol.py`, and `splits.py`.
+The omission caused clean-room Ruff and script replay to depend on an editable
+source checkout.
+
+The v0.3.2 package builder includes every regular Python source file under
+`src/rctta`, retains the v0.3.1 lock and receipt evidence, and keeps the
+explicit LF/CRLF package policy. This is a packaging correction. It does not
+rerun inference or change any metric.
 
 ## v0.3.0 cycle in progress
 

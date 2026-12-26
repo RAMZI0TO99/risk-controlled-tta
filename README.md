@@ -6,6 +6,26 @@ source-only calibration, fixed dataset splits, random and Dirichlet streams,
 explicit OOD update gates, paired hierarchical non-inferiority testing with
 within-family Holm multiplicity control, and receipt-level provenance.
 
+## Current maintenance release (`v0.3.2`)
+
+The current maintenance release is
+[v0.3.2](https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.3.2),
+a corrective clean-room package built from the immutable v0.3.0 held-out
+evidence. It preserves the v0.3.1 receipts and lock while shipping the complete
+`src/rctta` package. This fixes the v0.3.1 ZIP omission of package metadata and
+runtime modules that made lint and script replay depend on an editable source
+checkout.
+
+- **Source tag** `v0.3.0` at commit `2dddf41d20ced541d51cd912c39167768a087453`
+- **Preserved lock** `configs/v0.3.1_heldout_lock.yaml`
+- **Preserved evidence** `80` receipts and `48` paired intervals
+- **Evidence boundary** packaging and clean-room replay only. No model
+  inference or metrics were rerun.
+
+See [V0.3.2_MAINTENANCE.md](V0.3.2_MAINTENANCE.md) and
+[REPRODUCE_V0.3.2.md](REPRODUCE_V0.3.2.md) for the exact package and replay
+commands.
+
 ## Final release (`v0.2.0-final`)
 
 The current release target is

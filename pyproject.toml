@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "risk-controlled-tta"
-version = "0.3.0.dev0"
+version = "0.3.2"
 description = "Risk-controlled test-time adaptation for vision-language models"
 readme = "README.md"
 license = "MIT"
