@@ -216,6 +216,7 @@ def main() -> int:
     schema_errors: list[str] = []
     selection_record_errors: list[str] = []
     acceptance_errors: list[str] = []
+    metric_errors: list[str] = []
     revisions: set[str] = set()
     records_by_key: dict[tuple[str, str, str, str | None, str, int, str], dict[str, Any]] = {}
     for record in records:
@@ -347,14 +348,40 @@ def main() -> int:
             if not accepted:
                 acceptance_errors.append(f"{path}: prediction-change acceptance failed")
 
+    for key in expected_keys:
+        frozen_key = (*key[:-1], "frozen")
+        gated_key = (*key[:-1], "gated")
+        frozen_record = records_by_key.get(frozen_key)
+        gated_record = records_by_key.get(gated_key)
+        if frozen_record is None or gated_record is None:
+            continue
+        frozen_metrics = frozen_record.get("metrics", {})
+        gated_metrics = gated_record.get("metrics", {})
+        for metric, rule in lock["acceptance"]["metrics"].items():
+            reference = frozen_metrics.get(metric)
+            candidate = gated_metrics.get(metric)
+            if not isinstance(reference, (int, float)) or isinstance(reference, bool) or not math.isfinite(float(reference)):
+                metric_errors.append(f"{gated_record['_path']}: frozen {metric} is missing or non-finite")
+                continue
+            if not isinstance(candidate, (int, float)) or isinstance(candidate, bool) or not math.isfinite(float(candidate)):
+                metric_errors.append(f"{gated_record['_path']}: gated {metric} is missing or non-finite")
+                continue
+            delta = float(candidate) - float(reference)
+            margin = float(rule["margin"])
+            if rule["direction"] == "maximize" and delta < -margin:
+                metric_errors.append(f"{gated_record['_path']}: {metric} regression {delta:.6f} exceeds {-margin:.6f}")
+            if rule["direction"] == "minimize" and delta > margin:
+                metric_errors.append(f"{gated_record['_path']}: {metric} increase {delta:.6f} exceeds {margin:.6f}")
+
     if revisions != {expected_revision}:
         provenance_errors.append(f"receipt revisions {sorted(revisions)} do not match current {expected_revision}")
-    errors.extend(schema_errors + provenance_errors + safety_errors + selection_record_errors + acceptance_errors)
+    errors.extend(schema_errors + provenance_errors + safety_errors + selection_record_errors + acceptance_errors + metric_errors)
     checks.append({"name": "receipt_schema", "status": "PASS" if not schema_errors else "FAIL", "errors": len(schema_errors)})
     checks.append({"name": "receipt_provenance", "status": "PASS" if not provenance_errors else "FAIL", "errors": len(provenance_errors)})
     checks.append({"name": "gated_ood_safety", "status": "PASS" if not safety_errors else "FAIL", "errors": len(safety_errors)})
     checks.append({"name": "selection_manifests", "status": "PASS" if not selection_record_errors else "FAIL", "errors": len(selection_record_errors)})
     checks.append({"name": "prediction_change_acceptance", "status": "PASS" if not acceptance_errors else "FAIL", "errors": len(acceptance_errors)})
+    checks.append({"name": "noninferiority_margins", "status": "PASS" if not metric_errors else "FAIL", "errors": len(metric_errors)})
 
     summary_errors: list[str] = []
     summary_path = receipts_root / "summary.csv"
