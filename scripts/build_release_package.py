@@ -20,10 +20,12 @@ ROOT_FILES = (
     "BUILD_PLAN.md",
     "IEEE_Risk_Controlled_TTA_VLM_Research_Proposal.md",
     "LICENSE",
+    "PHASE2_LIVE_AUDIT_v0.2.1.md",
     "README.md",
     "REPRODUCE.md",
     "STATUS.md",
     "V0.2.1_MAINTENANCE.md",
+    "V0.3.0_BOOTSTRAP.md",
     "pyproject.toml",
     "uv.lock",
 )

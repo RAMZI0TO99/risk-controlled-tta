@@ -1,6 +1,27 @@
 # Project status
 
-Updated 2026-12-26 (`v0.2.0-final` published & workspace cleaned).
+Updated 2026-12-26 (`v0.2.1` published; v0.3.0 cycle started).
+
+## v0.3.0 cycle in progress
+
+The v0.3.0 protocol and reproducibility cycle has started on
+`codex/v0.3.0-bootstrap`. The first slice adds the relative-path bootstrap
+contract in `configs/v0.3.0_protocol_lock.yaml` and the fail-closed external
+input materializer in `scripts/bootstrap_clean_room.py`.
+
+- The v0.3 lock canonical SHA-256 is
+  `1568f464e44a91b66f8ad91e8e61d02f0c3a6d8b78a2560fe2fb177da6a9f5f6`.
+- The bootstrap verifies the pinned OpenCLIP model and CIFAR-10 archive by
+  size and SHA-256 before materialization.
+- Network download requires an explicit `--download` flag.
+- Safe extraction rejects absolute paths, traversal, symlinks, and non-regular
+  tar members.
+- The bootstrap replay passes, its three isolated tests pass, and Ruff is
+  clean.
+- The v0.2.1 tag, final protocol lock, and 400 receipt matrix remain frozen.
+
+The procedure and current limitations are recorded in
+`V0.3.0_BOOTSTRAP.md`.
 
 ## Current protocol state (`v0.2.0-final`)
 

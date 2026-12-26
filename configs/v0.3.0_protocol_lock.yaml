@@ -1,0 +1,66 @@
+version: 3
+status: development
+protocol_name: risk-controlled-tta
+protocol_cycle: v0.3.0
+parent_protocol_lock:
+  path: configs/final_protocol_lock.yaml
+  file_sha256: e6e6eb6a38a76eecc98c37a5ae27feb33ed2f7b71581a8735f28b8f0f3aea950
+  canonical_lock_sha256: 899d39077e1411120a5357b2094114002a2733d373a06ff335c5b86d1ad0af90
+bootstrap:
+  schema_version: 1
+  dependency_lock:
+    path: uv.lock
+    sha256: 70ad54869c7a309e4240c3d40492ebdb393e271c44673ac8b1a5f6ac9e715183
+  parent_protocol_lock:
+    path: configs/final_protocol_lock.yaml
+    sha256: e6e6eb6a38a76eecc98c37a5ae27feb33ed2f7b71581a8735f28b8f0f3aea950
+  network_policy:
+    download_requires_flag: true
+    pinned_urls_required: true
+    tls_required: true
+  external_artifacts:
+  - id: openclip_vit_b16_openai
+    role: model_weight
+    source_filename: open_clip_model.safetensors
+    relative_path: .cache/open_clip/models--timm--vit_base_patch16_clip_224.openai/snapshots/977e3dd0ec55ab8da155f2fbeb6b5f54948b6e3d/open_clip_model.safetensors
+    size_bytes: 598516980
+    sha256: 4b8699299b1e8997753c64b052ba32031449d5d853f55a039148560ee02b820f
+    urls:
+    - https://huggingface.co/timm/vit_base_patch16_clip_224.openai/resolve/977e3dd0ec55ab8da155f2fbeb6b5f54948b6e3d/open_clip_model.safetensors
+  - id: cifar10_python_archive
+    role: dataset_archive
+    source_filename: cifar-10-python.tar.gz
+    relative_path: data/raw/cifar10/cifar-10-python.tar.gz
+    size_bytes: 170498071
+    sha256: 6d958be074577803d12ecdefd02955f39262c83c16fe9348329d7fe0b5c001ce
+    urls:
+    - https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz
+    extract:
+      relative_path: data/raw/cifar10
+      required_members:
+      - cifar-10-batches-py/batches.meta
+      - cifar-10-batches-py/data_batch_1
+      - cifar-10-batches-py/data_batch_2
+      - cifar-10-batches-py/data_batch_3
+      - cifar-10-batches-py/data_batch_4
+      - cifar-10-batches-py/data_batch_5
+      - cifar-10-batches-py/test_batch
+protocol:
+  frozen_parent_receipts: true
+  target_label_policy: evaluation_only
+  threshold_policy: source_calibration_only
+  external_inputs_must_be_hash_verified: true
+  absolute_paths_forbidden_in_lock: true
+  bootstrap_manifest_required: true
+  next_evaluation_requirements:
+  - fixed_splits_and_prompt_mappings
+  - true_dirichlet_slot_generation
+  - heldout_corruption_suite
+  - third_ood_source
+provenance:
+  schema_version: 1
+  code_files:
+  - scripts/bootstrap_clean_room.py
+  - src/rctta/provenance.py
+  code_sha256: ff799d62fd0f9b205feccd68d1b6e7d8fb890da7c4cfbfd3ed712c371452d0c0
+  lock_sha256: 1568f464e44a91b66f8ad91e8e61d02f0c3a6d8b78a2560fe2fb177da6a9f5f6
