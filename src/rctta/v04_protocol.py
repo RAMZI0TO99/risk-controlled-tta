@@ -8,6 +8,7 @@ from typing import Any
 
 from .provenance import canonical_hash, file_sha256, lock_sha256
 from .v03_protocol import validate_fixed_splits, validate_prompt_mapping
+from .v04_ood import verify_ood_manifest
 
 
 def v04_lock_hash(lock: dict[str, Any]) -> str:
@@ -89,6 +90,10 @@ def verify_v04_protocol_lock(
         if file_sha256(root_path / str(relative_path)) != expected_hash:
             raise ValueError(f"v0.4 artifact hash mismatch: {relative_path}")
 
+    pool_manifests = provenance.get("pool_manifests")
+    if not isinstance(pool_manifests, dict) or not pool_manifests:
+        raise ValueError("v0.4 pool_manifests are missing")
+
     prompt_mapping = lock.get("prompt_mapping")
     if not isinstance(prompt_mapping, dict):
         raise TypeError("v0.4 prompt_mapping is missing")
@@ -120,6 +125,26 @@ def verify_v04_protocol_lock(
     ood_sources = lock.get("ood_sources")
     if ood_sources != ["eurosat", "oxford_iiit_pet", "cifar10"]:
         raise ValueError("v0.4 OOD source contract is incorrect")
+    development = lock.get("development")
+    if not isinstance(development, dict):
+        raise TypeError("v0.4 development contract is missing")
+    manifest_paths = development.get("ood_pool_manifests")
+    if not isinstance(manifest_paths, list) or not manifest_paths:
+        raise ValueError("v0.4 OOD pool manifests are missing")
+    prompt_sha = str(prompt_mapping["sha256"])
+    for relative_path in manifest_paths:
+        expected_hash = pool_manifests.get(str(relative_path))
+        if expected_hash is None:
+            raise ValueError(f"v0.4 OOD pool manifest is not hashed: {relative_path}")
+        manifest_path = root_path / str(relative_path)
+        if file_sha256(manifest_path) != expected_hash:
+            raise ValueError(f"v0.4 OOD pool manifest hash mismatch: {relative_path}")
+        verify_ood_manifest(
+            manifest_path,
+            root=root_path,
+            prompt_mapping_sha256=prompt_sha,
+            verify_sources=True,
+        )
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:
