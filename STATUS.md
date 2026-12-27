@@ -633,7 +633,7 @@ file SHA is
 
 The held-out lock is
 `configs/v0.4.0_heldout_lock.yaml` with lock SHA
-`7b453d76741202464f5426b9001523dfddcf3a6b7be96909f1d1bad3e37e1ca3`. It
+`2be35bfa536fd9806011a3279f3699be41dd66ccf7e4823f553dd5625d84b5ea`. It
 binds the v0.4 development lock, prompt mapping, both split manifests, the
 three OOD pool sources, the CIFAR-100 archive, the OpenCLIP checkpoint,
 `uv.lock`, the evaluator, and the shared prediction-change policy.
@@ -655,9 +655,13 @@ receipts or open the held-out lock.
 
 The v0.4 lock also received a line-ending repair documented in
 `V0.4_LINE_ENDINGS.md`. All lock-bound source files are now LF in the clean
-checkout, and the development lock SHA is
+checkout. The archived development lock SHA is
 `9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279`.
-The corruption matrix above already uses this repaired development lock.
+The corruption matrix above retains that lock. The successor development
+lock SHA is `03dc0ca6b1dfcf76a5f41b65e230f25f84e289829d8d5cf8667ec0f0ca691cd8`.
+Both phases now use `src/rctta/v04_acceptance.py`. The read-only historical
+replay produced the same 45 passes and 705 prediction-change failures with
+no OOD, telemetry or point-margin violations.
 
 The held-out verifier now recomputes the locked target count, parent-file and
 manifest hashes, label range, and split disjointness. The held-out audit is
@@ -667,8 +671,8 @@ change-or-safe-rejection policy.
 
 ## Next actions
 
-1. Define a separate development run with one shared acceptance rule, explicit
-   input hashes, mandatory five-seed coverage, and paired per-example outputs.
+1. Add paired per-example outputs and independent interval and Holm replay
+   to both pipelines. Investigate the 300 updating streams on development data.
 2. Check the method on development data only. Preserve all three zero-OOD
    limits and recompute paired intervals and Holm corrections from those outputs.
 3. Review the new evidence and both draft PRs independently before any

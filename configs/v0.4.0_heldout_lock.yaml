@@ -5,8 +5,8 @@ protocol_cycle: v0.4.0
 evaluation_phase: held_out
 parent_protocol_lock:
   path: configs/v0.4.0_protocol_lock.yaml
-  file_sha256: 77036653fa95e44c02f50a6554569bfbfe12ff5d1022359fa31ca4332f0e5c67
-  canonical_lock_sha256: 9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279
+  file_sha256: c8a68c153dcb9389e9cdcca405ac4ff8e2d529549fe2face0f7ec1d9403f20da
+  canonical_lock_sha256: 03dc0ca6b1dfcf76a5f41b65e230f25f84e289829d8d5cf8667ec0f0ca691cd8
 datasets:
 - cifar100
 methods:
@@ -131,9 +131,10 @@ provenance:
   - src/rctta/v03_datasets.py
   - src/rctta/v03_protocol.py
   - src/rctta/v04_heldout.py
+  - src/rctta/v04_acceptance.py
   - src/rctta/v04_ood.py
   - src/rctta/v04_protocol.py
-  code_sha256: 21be0a17b4d95078fe1cb219af5927878fae175d658b3e553930420c0a9c221d
+  code_sha256: f0a1e4a36daf25d6a1bd443e048cfbdb26af0153c831c512ce94716b3c5c0c12
   split_manifests:
     configs/splits/cifar100_split.json: 47933ee622e57f7922e099feaa1cae73174e03e703a0120a620103a53d95f564
     configs/splits/cifar100_heldout_split.json: 5475c3a9b75cbae89df39b0e23a44627b104596bf9412662a484d73359aa2a22
@@ -144,4 +145,4 @@ provenance:
     uv.lock: 70ad54869c7a309e4240c3d40492ebdb393e271c44673ac8b1a5f6ac9e715183
     .cache/open_clip/models--timm--vit_base_patch16_clip_224.openai/snapshots/977e3dd0ec55ab8da155f2fbeb6b5f54948b6e3d/open_clip_model.safetensors: 4b8699299b1e8997753c64b052ba32031449d5d853f55a039148560ee02b820f
     data/raw/cifar100/cifar-100-python.tar.gz: 85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7
-  lock_sha256: 7b453d76741202464f5426b9001523dfddcf3a6b7be96909f1d1bad3e37e1ca3
+  lock_sha256: 2be35bfa536fd9806011a3279f3699be41dd66ccf7e4823f553dd5625d84b5ea

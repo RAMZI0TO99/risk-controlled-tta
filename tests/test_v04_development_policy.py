@@ -8,38 +8,11 @@ from rctta.provenance import canonical_hash, loaded_yaml
 from scripts import replay_v04_development_policy as policy
 
 
-def test_no_ood_updates_alone_cannot_establish_safe_rejection():
-    rules = loaded_yaml(policy.ROOT / "configs/v0.4.0_heldout_lock.yaml")["acceptance"]
-    rejected = {
-        "known_samples": 10,
-        "ood_samples": 0,
-        "known_prediction_change_rate": 0.0,
-        "accepted_known_count": 0,
-        "updated_known_count": 0,
-        "rejected_known_count": 10,
-        "accepted_ood_count": 0,
-        "updated_ood_count": 0,
-        "ood_cache_occupancy": 0,
-    }
-    metrics = [
-        rejected,
-        dict(rejected, ood_samples=2),
-        dict(rejected, accepted_known_count=1, updated_known_count=1, rejected_known_count=9),
-        dict(rejected, known_prediction_change_rate=0.1),
-    ]
-    report = policy.replay([{"method": "gated", "metrics": item} for item in metrics], rules)
-    assert report["decision"] == "NO_GO"
-    assert report["change_rule_passed"] == 2
-    assert report["failures_with_ood"] == report["failures_without_ood"] == 1
-    assert report["known_update_rows"] == report["known_change_rows"] == 1
-    assert report["ood_safety_violations"] == 0
-
-
 def test_replay_detects_individual_receipt_tampering(tmp_path, monkeypatch):
     lock = loaded_yaml(policy.ROOT / "configs/v0.4.0_heldout_lock.yaml")
     lock.update(seeds=[17], stream_orders=["random"])
     lock["heldout"].update(scenarios=["clean"], ood_sources=[])
-    parent = lock["parent_protocol_lock"]["canonical_lock_sha256"]
+    parent = "9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279"
     rows = [
         {
             "method": method,

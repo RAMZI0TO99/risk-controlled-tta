@@ -33,10 +33,10 @@ from rctta.splits import load_split_manifest
 from rctta.stream_eval import calibrate_gate, embedding_ood_scores, evaluate_gated_stream
 from rctta.streams import make_stream_indices
 from rctta.v03_datasets import load_v03_dataset
+from rctta.v04_acceptance import SUMMARY_FIELDS
 from rctta.v04_ood import verify_ood_manifest
 from rctta.v04_protocol import verify_v04_protocol_lock
 
-DEFAULT_SEEDS = (17, 23)
 DEFAULT_ORDERS = ("random", "class_blocks", "dirichlet")
 KNOWN_DATASET = "cifar100"
 OOD_SOURCES = ("eurosat", "oxford_iiit_pet", "cifar10")
@@ -49,16 +49,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--protocol-lock", type=Path, default=Path("configs/v0.4.0_protocol_lock.yaml")
     )
-    parser.add_argument("--seeds", nargs="+", type=int, default=list(DEFAULT_SEEDS))
+    parser.add_argument("--seeds", nargs="+", type=int)
     parser.add_argument("--orders", nargs="+", choices=DEFAULT_ORDERS, default=list(DEFAULT_ORDERS))
     parser.add_argument("--target-limit", type=int)
     parser.add_argument("--ood-limit", type=int)
     parser.add_argument("--scenarios", nargs="+")
     parser.add_argument("--batch-size", type=int, default=32)
     parser.add_argument("--num-workers", type=int, default=0)
-    parser.add_argument(
-        "--output", type=Path, default=Path("results/dev_matrix/v0.4_bounded_cifar100")
-    )
+    parser.add_argument("--output", type=Path)
     return parser.parse_args()
 
 
@@ -136,6 +134,8 @@ def _action_summary(decisions: list[dict[str, Any]], known_mask: np.ndarray) -> 
         "accepted_ood_count": count(adapted, ood_mask),
         "updated_known_count": count(updated, known_mask),
         "updated_ood_count": count(updated, ood_mask),
+        "rejected_known_count": count(~adapted, known_mask),
+        "rejected_ood_count": count(~adapted, ood_mask),
         "prediction_change_known_count": count(changed, known_mask),
         "prediction_change_ood_count": count(changed, ood_mask),
         "known_adaptation_rate": rate(adapted, known_mask),
@@ -197,8 +197,10 @@ def main() -> int:
     config_path = args.config if args.config.is_absolute() else root / args.config
     lock_path = args.protocol_lock if args.protocol_lock.is_absolute() else root / args.protocol_lock
     config, lock, source_manifest = _load_contract(root, config_path, lock_path)
-    output = args.output if args.output.is_absolute() else root / args.output
-    output.mkdir(parents=True, exist_ok=True)
+    args.seeds = args.seeds or lock["seeds"]
+    output = args.output or Path("results/dev_matrix") / f"v0.4_{lock['provenance']['lock_sha256'][:12]}"
+    output = output if output.is_absolute() else root / output
+    output.mkdir(parents=True, exist_ok=False)
     receipt_dir = output / "receipts"
     selection_dir = output / "selection_manifests"
     receipt_dir.mkdir(parents=True, exist_ok=True)
@@ -209,7 +211,7 @@ def main() -> int:
     known_info: Any | None = None
     clip = FrozenCLIP.load(
         model_name=config["model"]["name"],
-        pretrained=config["model"]["pretrained"],
+        pretrained=str(root / lock["provenance"]["model_checkpoint"]),
         device=config["model"]["device"],
         precision=config["model"]["precision"],
         force_quick_gelu=config["model"]["force_quick_gelu"],
@@ -495,64 +497,16 @@ def main() -> int:
                         flush=True,
                     )
 
-    summary_fields = [
-        "method",
-        "scenario",
-        "contamination",
-        "ood_source",
-        "stream_order",
-        "seed",
-        "known_count",
-        "ood_count",
-        "accuracy",
-        "macro_f1",
-        "ece",
-        "brier",
-        "updated_ood_count",
-        "accepted_ood_count",
-        "rejected_known_count",
-        "rejected_ood_count",
-        "known_prediction_change_rate",
-        "ood_prediction_change_rate",
-        "ood_cache_occupancy",
-        "final_prototype_drift",
-    ]
-    rows: list[dict[str, Any]] = []
-    for record in records:
-        metrics = record["metrics"]
-        actions = record["actions"]
-        rows.append(
-            {
-                "method": record["method"],
-                "scenario": record["scenario"],
-                "contamination": record["contamination"],
-                "ood_source": record["ood_source"] or "",
-                "stream_order": record["stream_order"],
-                "seed": record["seed"],
-                "known_count": record["known_count"],
-                "ood_count": record["ood_count"],
-                "accuracy": metrics.get("accuracy"),
-                "macro_f1": metrics.get("macro_f1"),
-                "ece": metrics.get("ece"),
-                "brier": metrics.get("brier"),
-                "updated_ood_count": actions.get("updated_ood_count", 0),
-                "accepted_ood_count": actions.get("accepted_ood_count", 0),
-                "rejected_known_count": actions.get("rejected_known_count", 0),
-                "rejected_ood_count": actions.get("rejected_ood_count", 0),
-                "known_prediction_change_rate": actions.get("known_prediction_change_rate", 0.0),
-                "ood_prediction_change_rate": actions.get("ood_prediction_change_rate", 0.0),
-                "ood_cache_occupancy": actions.get("ood_cache_occupancy", 0),
-                "final_prototype_drift": metrics.get("final_prototype_drift", 0.0),
-            }
-        )
     with (output / "summary.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=summary_fields)
+        writer = csv.DictWriter(handle, fieldnames=SUMMARY_FIELDS)
         writer.writeheader()
-        writer.writerows(rows)
+        for record in records:
+            metrics = record["metrics"]
+            writer.writerow({field: record.get(field, metrics.get(field, 0)) for field in SUMMARY_FIELDS})
     _write_json(output / "summary.json", records)
     manifest = {
         "schema_version": 1,
-        "status": "pass",
+        "status": "generated",
         "evaluation_phase": "development",
         "protocol_lock_sha256": lock["provenance"]["lock_sha256"],
         "config_path": config_path.relative_to(root).as_posix(),
@@ -587,4 +541,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

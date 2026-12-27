@@ -4,11 +4,10 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections import Counter
 from pathlib import Path
 
-from rctta.protocol import prediction_change_acceptance
-from rctta.provenance import canonical_hash, loaded_yaml
+from rctta.provenance import canonical_hash, file_sha256, loaded_yaml, lock_sha256
+from rctta.v04_acceptance import assess_pairs
 from rctta.v04_heldout import verify_v04_heldout_lock
 
 if __package__:
@@ -25,7 +24,10 @@ DIGEST = "dbda88d3b20ca12f4e2ec3700f7d372fadc3a344b1730f4971ced604800100b5"
 def _verified_rows(directory: Path, lock: dict) -> list[dict]:
     manifest = json.loads((directory / "run_manifest.json").read_text(encoding="utf-8"))
     rows = json.loads((directory / "summary.json").read_text(encoding="utf-8"))
-    parent = lock["parent_protocol_lock"]["canonical_lock_sha256"]
+    historical = ROOT / "configs/archive/v0.4.0_protocol_lock_b71e067.yaml"
+    if file_sha256(historical) != "77036653fa95e44c02f50a6554569bfbfe12ff5d1022359fa31ca4332f0e5c67":
+        raise ValueError("archived development lock changed")
+    parent = lock_sha256(loaded_yaml(historical))
     expected = _expected_keys(lock)
     if (
         manifest["evaluation_phase"] != "development"
@@ -65,28 +67,12 @@ def _verified_rows(directory: Path, lock: dict) -> list[dict]:
 
 
 def replay(rows: list[dict], rules: dict) -> dict:
-    gated = [row for row in rows if row["method"] == "gated"]
-    failures = Counter()
-    for row in gated:
-        metrics = row["metrics"]
-        passed, _ = prediction_change_acceptance(metrics, rules)
-        if not passed:
-            failures["with_ood" if metrics["ood_samples"] else "without_ood"] += 1
-    safety = ("accepted_ood_count", "updated_ood_count", "ood_cache_occupancy")
-    unsafe = sum(any(row["metrics"][field] != 0 for field in safety) for row in gated)
+    summary, errors = assess_pairs(rows, rules)
     return {
-        "decision": "NO_GO" if failures or unsafe or not gated else "CHECKS_PASSED",
+        "decision": "NO_GO" if any(errors.values()) else "CHECKS_PASSED",
         "receipt_count": len(rows),
-        "gated_rows": len(gated),
-        "change_rule_passed": len(gated) - failures.total(),
-        "change_rule_failed": failures.total(),
-        "failures_with_ood": failures["with_ood"],
-        "failures_without_ood": failures["without_ood"],
-        "ood_safety_violations": unsafe,
-        "known_update_rows": sum(row["metrics"]["updated_known_count"] > 0 for row in gated),
-        "known_change_rows": sum(
-            row["metrics"]["known_prediction_change_rate"] > 0 for row in gated
-        ),
+        "failures_by_check": {name: len(items) for name, items in errors.items()},
+        **summary,
     }
 
 

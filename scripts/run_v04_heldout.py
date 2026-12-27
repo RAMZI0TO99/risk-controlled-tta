@@ -27,16 +27,13 @@ from rctta.splits import load_split_manifest
 from rctta.stream_eval import calibrate_gate, embedding_ood_scores, evaluate_gated_stream
 from rctta.streams import make_stream_indices
 from rctta.v03_datasets import load_v03_dataset
+from rctta.v04_acceptance import SUMMARY_FIELDS
 from rctta.v04_heldout import heldout_lock_hash, verify_v04_heldout_lock
 
 OOD_SOURCES = ("eurosat", "oxford_iiit_pet", "cifar10")
 CONTAMINATION_LEVELS = (0.05, 0.10, 0.20)
 TARGET_SCENARIOS = ("clean", "blur_s5", "noise_s5", "jpeg_s5", "low_light_s5")
-SUMMARY_FIELDS = (
-    "dataset", "method", "scenario", "contamination", "ood_source", "stream_order", "seed",
-    "known_count", "ood_count", "accuracy", "macro_f1", "ece", "brier", "updated_ood_count",
-    "accepted_ood_count", "ood_cache_occupancy", "final_prototype_drift",
-)
+
 
 
 def parse_args() -> argparse.Namespace:
@@ -474,7 +471,7 @@ def main() -> int:
         output / "run_manifest.json",
         {
             "schema_version": 1,
-            "status": "pass",
+            "status": "generated",
             "evaluation_phase": "held_out",
             "heldout_lock_sha256": lock_hash,
             "receipt_count": len(records),

@@ -9,10 +9,15 @@ import math
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-
-from rctta.provenance import file_sha256, git_revision, loaded_yaml
+from rctta.protocol import load_manifest
+from rctta.provenance import canonical_hash, file_sha256, git_revision, loaded_yaml
+from rctta.v04_acceptance import PAIR_FIELDS, SUMMARY_FIELDS, assess_pairs
 from rctta.v04_protocol import verify_v04_protocol_lock
+
+if __package__:
+    from .run_v04_bounded_matrix import _selection_indices, _selection_manifest
+else:
+    from run_v04_bounded_matrix import _selection_indices, _selection_manifest
 
 
 def parse_args() -> argparse.Namespace:
@@ -36,18 +41,67 @@ def _read_json(path: Path) -> dict[str, Any]:
     return value
 
 
+def _verified_selections(directory, pools, seeds, cases, evaluation, errors):
+    """Reconstruct each seed/source/level reservation once, independently of receipts."""
+    counts = {item["dataset"]: item["source_count"] for item in pools["sources"]}
+    selections = {}
+    known = evaluation["target_limit"]
+    for seed in seeds:
+        for label, source in cases:
+            if source is None:
+                continue
+            path = directory / "selection_manifests" / f"{source}__{label}__seed{seed}.json"
+            try:
+                if not path.resolve().is_relative_to(directory.resolve()):
+                    raise ValueError("selection path escapes receipt directory")
+                level = int(label.removeprefix("ood_")) / 100
+                indices = _selection_indices(
+                    counts[source], known, level, seed, evaluation["ood_limit"]
+                )
+                expected = _selection_manifest(
+                    source_manifest=pools,
+                    source_name=source,
+                    known_count=known,
+                    level=level,
+                    seed=seed,
+                    indices=indices,
+                )
+                if canonical_hash(load_manifest(path)) != canonical_hash(expected):
+                    raise ValueError("selection does not match the locked source, seed and level")
+                reference = {
+                    "path": path.relative_to(directory).as_posix(),
+                    "sha256": file_sha256(path),
+                    "manifest_sha256": expected["manifest_sha256"],
+                }
+                selections[source, label, seed] = reference, {f"{source}:{i}" for i in indices}
+            except (KeyError, OSError, TypeError, ValueError) as error:
+                errors.append(f"{path}: {error}")
+    if len(list((directory / "selection_manifests").glob("*.json"))) != len(selections):
+        errors.append("unexpected development selection manifest set")
+    return selections
+
+
 def main() -> int:
     args = parse_args()
     root = Path(__file__).parents[1].resolve()
-    receipts_root = args.receipts_root if args.receipts_root.is_absolute() else root / args.receipts_root
-    lock_path = args.protocol_lock if args.protocol_lock.is_absolute() else root / args.protocol_lock
+    receipts_root = (
+        args.receipts_root if args.receipts_root.is_absolute() else root / args.receipts_root
+    )
+    lock_path = (
+        args.protocol_lock if args.protocol_lock.is_absolute() else root / args.protocol_lock
+    )
     lock = loaded_yaml(lock_path)
     checks: list[dict[str, Any]] = []
     errors: list[str] = []
     try:
         verify_v04_protocol_lock(lock, root=root, lock_path=lock_path)
         _check(checks, "protocol_lock", True, "prepared v0.4 lock and all bound inputs verify")
-    except (OSError, TypeError, ValueError, KeyError) as error:  # pragma: no cover - exercised by tamper checks
+    except (
+        OSError,
+        TypeError,
+        ValueError,
+        KeyError,
+    ) as error:  # pragma: no cover - exercised by tamper checks
         _check(checks, "protocol_lock", False, str(error))
         errors.append(f"protocol lock: {error}")
 
@@ -73,203 +127,175 @@ def main() -> int:
         _check(checks, "run_manifest_parse", False, str(error))
         errors.append(f"run manifest: {error}")
 
-    summary_path = receipts_root / "summary.csv"
-    summary_errors: list[str] = []
-    try:
-        with summary_path.open(newline="", encoding="utf-8") as handle:
-            summary_rows = list(csv.DictReader(handle))
-        required_summary_fields = {
-            "method",
-            "scenario",
-            "contamination",
-            "ood_source",
-            "stream_order",
-            "seed",
-            "accuracy",
-            "updated_ood_count",
-            "accepted_ood_count",
-        }
-        actual_fields = set(summary_rows[0]) if summary_rows else set()
-        if not required_summary_fields.issubset(actual_fields):
-            summary_errors.append(
-                f"summary.csv is missing fields {sorted(required_summary_fields - actual_fields)}"
-            )
-    except (OSError, csv.Error, ValueError) as error:
-        summary_rows = []
-        summary_errors.append(str(error))
-    _check(
-        checks,
-        "summary_completeness",
-        not summary_errors and len(summary_rows) == len(records),
-        f"summary rows={len(summary_rows)}, receipt rows={len(records)}",
+    # A pilot cannot declare its own coverage and pass as the locked matrix.
+    evaluation = loaded_yaml(root / lock["provenance"]["config_path"])["evaluation"]
+    split = load_manifest(root / lock["development"]["target_split_manifest"])
+    known_count = evaluation["target_limit"]
+    target_ids = {f"cifar100:{index}" for index in split["target_indices"][:known_count]}
+    cases = [("clean", None)] + [
+        (label, source)
+        for source in lock["ood_sources"]
+        for label in evaluation["contamination_levels"]
+        if label != "clean"
+    ]
+    expected = [
+        ("cifar100", scenario, label, source, order, seed, method)
+        for seed in lock["seeds"]
+        for order in lock["stream_orders"]
+        for scenario in evaluation["scenarios"]
+        for label, source in cases
+        for method in ("frozen", "gated")
+    ]
+    summary, failures = assess_pairs(records, lock.get("acceptance", {}))
+    schema = failures["receipt_schema"]
+    provenance_errors = failures["receipt_provenance"] = []
+    selection_errors = failures["ood_selection_manifests"] = []
+    manifest_errors = failures["run_manifest"] = []
+    pools = load_manifest(root / lock["development"]["ood_pool_manifests"][0])
+    selections = _verified_selections(
+        receipts_root, pools, lock["seeds"], cases, evaluation, selection_errors
     )
-    errors.extend(summary_errors)
-    if len(summary_rows) != len(records):
-        errors.append("summary.csv row count does not match receipt count")
-
-    expected_seeds = tuple(int(seed) for seed in run_manifest.get("seeds", [17, 23]))
-    expected_orders = tuple(str(order) for order in run_manifest.get("orders", ["random", "dirichlet"]))
-    development_scenarios = tuple(str(item) for item in run_manifest.get("scenarios", ["clean"]))
-    expected_methods = ("frozen", "gated")
-    expected_count = (
-        len(expected_seeds)
-        * len(expected_orders)
-        * len(development_scenarios)
-        * (1 + 3 * 3)
-        * len(expected_methods)
-    )
-    _check(
-        checks,
-        "receipt_count",
-        len(records) == expected_count,
-        f"found {len(records)} receipts, expected {expected_count}",
-    )
-    if len(records) != expected_count:
-        errors.append(f"receipt count {len(records)} != {expected_count}")
-
-    keys: list[tuple[str, str, str, int]] = []
-    schema_errors: list[str] = []
-    provenance_values: set[tuple[str, str, bool | None]] = set()
-    target_sets: set[tuple[str, ...]] = set()
-    gated_records: list[dict[str, Any]] = []
-    safety_errors: list[str] = []
-    selection_errors: list[str] = []
+    expected_manifest = {
+        "status": "generated",
+        "evaluation_phase": "development",
+        "protocol_lock_sha256": lock["provenance"]["lock_sha256"],
+        "seeds": lock["seeds"],
+        "orders": lock["stream_orders"],
+        "scenarios": evaluation["scenarios"],
+        "target_limit": known_count,
+        "ood_limit": evaluation["ood_limit"],
+        "ood_sources": lock["ood_sources"],
+        "receipt_count": len(expected),
+        "contamination_levels": evaluation["contamination_levels"],
+        "split_manifest_sha256": split["manifest_sha256"],
+    }
+    for field, value in expected_manifest.items():
+        if run_manifest.get(field) != value:
+            manifest_errors.append(f"run manifest {field} differs from the locked matrix")
+    revision = git_revision(root)
+    by_key = {}
     for record in records:
-        path = record["_path"]
-        key = (
-            str(record.get("method")),
-            str(record.get("scenario")),
-            str(record.get("contamination")),
-            str(record.get("ood_source")),
-            str(record.get("stream_order")),
-            int(record.get("seed", -1)),
-        )
-        keys.append(key)
-        required = ("schema_version", "evaluation_phase", "protocol_cycle", "dataset", "method", "scenario", "stream_order", "seed", "metrics", "actions", "provenance", "stream_item_ids")
-        missing = [field for field in required if field not in record]
-        if missing:
-            schema_errors.append(f"{path}: missing {missing}")
-        if record.get("schema_version") != 1 or record.get("evaluation_phase") != "development":
-            schema_errors.append(f"{path}: invalid schema or evaluation phase")
-        if record.get("protocol_cycle") != "v0.4.0" or record.get("dataset") != "cifar100":
-            schema_errors.append(f"{path}: invalid protocol cycle or dataset")
-        provenance = record.get("provenance", {})
-        provenance_values.add(
-            (
-                str(provenance.get("git_revision")),
-                str(provenance.get("lock_sha256")),
-                provenance.get("git_dirty"),
+        path = record.pop("_path")
+        key = tuple(record.get(k) for k in (*PAIR_FIELDS, "method"))
+        if not all(isinstance(part, (str, int, type(None))) for part in key):
+            schema.append(f"{path}: invalid receipt identity")
+            continue
+        by_key[key] = record
+        if (
+            record.get("schema_version") != 1
+            or record.get("evaluation_phase") != "development"
+            or record.get("protocol_cycle") != "v0.4.0"
+        ):
+            schema.append(f"{path}: invalid schema, cycle or phase")
+        if not isinstance(record.get("actions"), dict) or not isinstance(
+            record.get("metrics"), dict
+        ):
+            schema.append(f"{path}: missing actions or metrics")
+        elif any(
+            isinstance(value, float) and not math.isfinite(value)
+            for value in record["metrics"].values()
+        ):
+            schema.append(f"{path}: non-finite metrics")
+        provenance = record.get("provenance")
+        if (
+            not isinstance(provenance, dict)
+            or provenance.get("git_dirty") is not False
+            or revision == "unavailable"
+            or provenance.get("git_revision") != revision
+            or any(
+                provenance.get(k) != lock["provenance"][k]
+                for k in (
+                    "lock_sha256",
+                    "config_path",
+                    "config_sha256",
+                    "config_file_sha256",
+                    "code_sha256",
+                    "split_manifests",
+                    "artifacts",
+                )
             )
-        )
-        item_ids = tuple(str(item) for item in record.get("stream_item_ids", []))
-        known_ids = tuple(sorted(item for item in item_ids if item.startswith("cifar100:")))
-        target_sets.add(known_ids)
-        if len(item_ids) != len(set(item_ids)):
-            schema_errors.append(f"{path}: stream item IDs are duplicated")
-        if record.get("method") == "gated":
-            gated_records.append(record)
-            actions = record.get("actions", {})
-            for field in ("updated_ood_count", "accepted_ood_count", "ood_cache_occupancy"):
-                if int(actions.get(field, -1)) != 0:
-                    safety_errors.append(f"{path}: {field}={actions.get(field)}")
+        ):
+            provenance_errors.append(f"{path}: dirty or mismatched revision, inputs or lock")
+        source = record.get("ood_source")
+        label = record.get("contamination")
         selection = record.get("selection_manifest")
-        if record.get("contamination") == "clean":
-            if selection is not None or int(record.get("ood_count", -1)) != 0:
-                selection_errors.append(f"{path}: clean row has OOD selection data")
+        ood_ids = set()
+        if (label, source) not in cases:
+            selection_errors.append(f"{path}: invalid contamination and source")
+            continue
+        if source is None:
+            if selection is not None:
+                selection_errors.append(f"{path}: unexpected clean selection")
         else:
-            if not isinstance(selection, dict):
-                selection_errors.append(f"{path}: OOD row has no selection manifest")
+            verified = selections.get((source, label, record.get("seed")))
+            if not verified or selection != verified[0]:
+                selection_errors.append(f"{path}: wrong selection for source, seed and level")
                 continue
-            selection_path = (receipts_root / str(selection.get("path", ""))).resolve()
-            if not selection_path.is_relative_to(receipts_root.resolve()) or not selection_path.exists():
-                selection_errors.append(f"{path}: selection manifest is missing or escapes output")
+            ood_ids = verified[1]
+        ids = record.get("stream_item_ids")
+        if (
+            record.get("known_count") != known_count
+            or record.get("ood_count") != len(ood_ids)
+            or not isinstance(ids, list)
+            or not all(isinstance(item, str) for item in ids)
+            or len(ids) != known_count + len(ood_ids)
+            or set(ids) != target_ids | ood_ids
+        ):
+            schema.append(f"{path}: incorrect stream item IDs or denominators")
+
+    if len(records) != len(expected) or set(by_key) != set(expected):
+        schema.append(
+            f"expected exactly {len(expected)} unique locked receipts, got {len(records)}"
+        )
+    ordered = [by_key.get(key) for key in expected]
+    digest = canonical_hash(ordered)
+    if run_manifest.get("receipt_digest") != digest:
+        manifest_errors.append("run manifest receipt digest mismatch")
+    summary_errors = failures["summary_completeness"] = []
+    try:
+        stored = json.loads((receipts_root / "summary.json").read_text(encoding="utf-8"))
+        if canonical_hash(stored) != digest:
+            summary_errors.append("summary.json differs from ordered receipts")
+        with (receipts_root / "summary.csv").open(newline="", encoding="utf-8") as handle:
+            reader = csv.DictReader(handle)
+            if reader.fieldnames != list(SUMMARY_FIELDS):
+                summary_errors.append("summary header does not match the receipt schema")
+            rows = list(reader)
+        if len(rows) != len(expected):
+            summary_errors.append("wrong number of summary rows")
+        for index, (row, record) in enumerate(zip(rows, ordered), start=2):
+            if record is None or not isinstance(record.get("metrics"), dict):
+                summary_errors.append(f"summary line {index}: missing receipt or metrics")
                 continue
-            if file_sha256(selection_path) != selection.get("sha256"):
-                selection_errors.append(f"{path}: selection manifest file hash mismatch")
-                continue
-            selected = _read_json(selection_path)
-            if selected.get("manifest_sha256") != selection.get("manifest_sha256"):
-                selection_errors.append(f"{path}: selection manifest canonical hash mismatch")
-            if len(selected.get("selected_indices", [])) != int(record.get("ood_count", -1)):
-                selection_errors.append(f"{path}: OOD count does not match selected indices")
-            contamination = str(record.get("contamination", ""))
-            if not contamination.startswith("ood_"):
-                selection_errors.append(f"{path}: invalid contamination label {contamination}")
-                continue
-            level = int(contamination.removeprefix("ood_")) / 100.0
-            required = math.ceil(level / (1.0 - level) * int(record["known_count"]))
-            if len(selected.get("selected_indices", [])) != required:
-                selection_errors.append(f"{path}: OOD count does not match contamination formula")
-
-    duplicate_keys = len(keys) != len(set(keys))
-    _check(checks, "receipt_schema", not schema_errors, f"schema checks with {len(schema_errors)} errors")
-    _check(checks, "receipt_identity", not duplicate_keys, f"unique receipt keys={len(set(keys))}")
-    _check(checks, "receipt_provenance_consistency", len(provenance_values) == 1, f"provenance tuples={len(provenance_values)}")
-    _check(checks, "fixed_target_split", len(target_sets) == 1, f"unique known target ID sets={len(target_sets)}")
-    _check(checks, "ood_selection_manifests", not selection_errors, f"selection errors={len(selection_errors)}")
-    _check(checks, "gated_ood_safety", not safety_errors, f"gated safety errors={len(safety_errors)}")
-    errors.extend(schema_errors + selection_errors + safety_errors)
-
-    if provenance_values:
-        revision, lock_sha, dirty = next(iter(provenance_values))
-        current_revision = git_revision(root)
-        _check(checks, "git_revision_current", revision == current_revision, f"receipt={revision}, current={current_revision}")
-        _check(checks, "git_clean", dirty is False, f"git_dirty={dirty}")
-        _check(checks, "receipt_lock_binding", lock_sha == lock.get("provenance", {}).get("lock_sha256"), f"receipt lock={lock_sha}")
-        if revision != current_revision:
-            errors.append("receipt git revision does not match current checkout")
-        if dirty is not False:
-            errors.append("receipts were generated from a dirty checkout")
-        if lock_sha != lock.get("provenance", {}).get("lock_sha256"):
-            errors.append("receipt lock hash does not match current v0.4 lock")
-
-    finite_errors: list[str] = []
-    for record in records:
-        for field, value in record.get("metrics", {}).items():
-            if isinstance(value, (int, float)) and not np.isfinite(float(value)):
-                finite_errors.append(f"{record.get('_path')}: metric {field} is not finite")
-    _check(checks, "finite_metrics", not finite_errors, f"non-finite metric values={len(finite_errors)}")
-    errors.extend(finite_errors)
-
-    no_change_rows = sum(
-        1 for record in gated_records if float(record.get("actions", {}).get("known_prediction_change_rate", 0.0)) == 0.0
-    )
-    safe_rejection_rows = sum(
-        1
-        for record in gated_records
-        if int(record.get("actions", {}).get("accepted_ood_count", -1)) == 0
-        and int(record.get("actions", {}).get("updated_ood_count", -1)) == 0
-    )
-    _check(
-        checks,
-        "prediction_change_policy",
-        no_change_rows == 0 or safe_rejection_rows == len(gated_records),
-        f"gated no-change rows={no_change_rows}, safe-rejection rows={safe_rejection_rows}",
-    )
-
+            values = {k: record.get(k, record["metrics"].get(k, 0)) for k in SUMMARY_FIELDS}
+            if row != {k: "" if v is None else str(v) for k, v in values.items()}:
+                summary_errors.append(f"summary line {index}: values differ from receipt")
+    except (OSError, csv.Error, ValueError) as error:
+        summary_errors.append(str(error))
+    for name, problems in failures.items():
+        errors.extend(problems)
+        _check(checks, name, not problems, f"{len(problems)} errors")
     passed = not errors and all(item["status"] == "PASS" for item in checks)
     audit = {
-        "schema_version": 1,
+        "schema_version": 2,
         "status": "PASS" if passed else "FAIL",
         "receipts_root": str(receipts_root),
         "receipt_count": len(records),
-        "expected_receipt_count": expected_count,
+        "expected_receipt_count": len(expected),
         "checks": checks,
         "errors": errors,
-        "summary": {
-            "gated_receipts": len(gated_records),
-            "no_change_gated_rows": no_change_rows,
-            "safe_rejection_gated_rows": safe_rejection_rows,
-            "max_ood_updates": max(
-                (int(record.get("actions", {}).get("updated_ood_count", 0)) for record in gated_records),
-                default=0,
-            ),
-        },
+        "summary": summary,
     }
-    output = args.output if args.output is not None else receipts_root / "receipt_audit.json"
+    output = args.output if args.output is not None else receipts_root / "receipt_policy_audit.json"
     output = output if output.is_absolute() else root / output
+    output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-    print(json.dumps({"status": audit["status"], "receipt_count": len(records), "errors": len(errors)}, sort_keys=True))
+    print(
+        json.dumps(
+            {"status": audit["status"], "receipt_count": len(records), "errors": len(errors)},
+            sort_keys=True,
+        )
+    )
     return 0 if passed else 1
 
 

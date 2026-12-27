@@ -9,13 +9,16 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 import torch
+import yaml
 from PIL import Image
 from torchvision.transforms.functional import to_tensor
 
 from rctta.datasets import DatasetInfo
 from rctta.provenance import canonical_hash, file_sha256, loaded_yaml, lock_sha256
 from rctta.splits import write_split_manifest
+from scripts import audit_v04_bounded as dev_audit
 from scripts import audit_v04_heldout as audit
+from scripts import run_v04_bounded_matrix as dev
 from scripts import run_v04_heldout as run
 
 ROOT = Path(__file__).parents[1]
@@ -135,3 +138,73 @@ def test_audit_rejects_inconsistent_pairs_and_selection_files(synthetic_matrix):
         "selection_manifests",
         "run_manifest",
     } <= audit_failures(output)
+
+
+def test_development_and_heldout_agree_on_synthetic_streams(
+    synthetic_matrix, tmp_path, monkeypatch
+):
+    assert audit_failures(synthetic_matrix) == {
+        "heldout_lock_provenance",
+        "prediction_change_acceptance",
+    }
+    held = json.loads((synthetic_matrix / "heldout_audit.json").read_text(encoding="utf-8"))
+    for module in (dev, dev_audit):
+        monkeypatch.setattr(
+            module, "__file__", str(tmp_path / "scripts" / Path(module.__file__).name)
+        )
+    lock = loaded_yaml(ROOT / "configs/v0.4.0_protocol_lock.yaml")
+    lock.update(seeds=[17], stream_orders=["random"])
+    prov = lock["provenance"]
+    path = tmp_path / prov["config_path"]
+    config = loaded_yaml(ROOT / prov["config_path"])
+    config["evaluation"].update(target_limit=14, scenarios=["clean", "blur_s5"])
+    path.write_text(yaml.safe_dump(config), encoding="utf-8")
+    prov["config_file_sha256"] = file_sha256(path)
+    prov["config_sha256"] = canonical_hash(config)
+    prov["lock_sha256"] = lock_sha256(lock)
+    (tmp_path / "configs/v0.4.0_protocol_lock.yaml").write_text(
+        yaml.safe_dump(lock), encoding="utf-8"
+    )
+    pools = json.loads(
+        (tmp_path / lock["development"]["ood_pool_manifests"][0]).read_text(encoding="utf-8")
+    )
+    monkeypatch.setattr(dev, "_load_contract", lambda *args: (config, lock, pools))
+    monkeypatch.setattr(dev, "load_v03_dataset", run.load_v03_dataset)
+    monkeypatch.setattr(
+        dev, "receipt_provenance", lambda **kw: dict(prov, git_revision="fixture", git_dirty=False)
+    )
+    monkeypatch.setattr(dev_audit, "git_revision", lambda root: "fixture")
+    output = tmp_path / "development"
+    monkeypatch.setattr(sys, "argv", ["run", "--output", str(output), "--orders", "random"])
+    assert dev.main() == 0
+    with pytest.raises(FileExistsError):
+        dev.main()
+    monkeypatch.setattr(sys, "argv", ["audit", "--receipts-root", str(output)])
+    assert dev_audit.main() == 1
+    report_path = output / "receipt_policy_audit.json"
+    report = json.loads(report_path.read_text(encoding="utf-8"))
+    assert report["receipt_count"] == report["expected_receipt_count"] == 40
+    # Neither temporary fixture has real lock provenance. Both fail the same row rule.
+    assert {c["name"] for c in report["checks"] if c["status"] == "FAIL"} == {
+        "protocol_lock",
+        "prediction_change_acceptance",
+    }, report["errors"][:5]
+    assert report["summary"] == held["summary"]
+    assert report["summary"]["failures_with_ood"] == 18
+
+    # A rehashed selection must still match the original deterministic draw.
+    selection = next((output / "selection_manifests").glob("cifar10__ood_20*.json"))
+    changed_selection = json.loads(selection.read_text(encoding="utf-8"))
+    changed_selection.pop("manifest_sha256")
+    changed_selection["selected_indices"].reverse()
+    changed_selection["manifest_sha256"] = canonical_hash(changed_selection)
+    dev._write_json(selection, changed_selection)
+    manifest = output / "run_manifest.json"
+    body = json.loads(manifest.read_text(encoding="utf-8"))
+    body["seeds"] = []
+    dev._write_json(manifest, body)
+    assert dev_audit.main() == 1
+    changed = json.loads(report_path.read_text(encoding="utf-8"))
+    assert {"run_manifest", "ood_selection_manifests"} <= {
+        c["name"] for c in changed["checks"] if c["status"] == "FAIL"
+    }

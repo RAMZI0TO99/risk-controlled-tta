@@ -9,13 +9,13 @@ import math
 from pathlib import Path
 from typing import Any
 
-from rctta.protocol import load_manifest, prediction_change_acceptance
+from rctta.protocol import load_manifest
 from rctta.provenance import canonical_hash, file_sha256, git_revision, loaded_yaml
+from rctta.v04_acceptance import SUMMARY_FIELDS, assess_pairs
 from rctta.v04_heldout import verify_v04_heldout_lock
 
 try:
     from scripts.run_v04_heldout import (
-        SUMMARY_FIELDS,
         _development_reserved_indices,
         _heldout_selection_indices,
     )
@@ -23,7 +23,6 @@ except ModuleNotFoundError as error:
     if error.name != "scripts":
         raise
     from run_v04_heldout import (
-        SUMMARY_FIELDS,
         _development_reserved_indices,
         _heldout_selection_indices,
     )
@@ -266,11 +265,8 @@ def main() -> int:
     )
 
     provenance_errors: list[str] = []
-    safety_errors: list[str] = []
     schema_errors: list[str] = []
     selection_record_errors: list[str] = []
-    acceptance_errors: list[str] = []
-    metric_errors: list[str] = []
     revisions: set[str] = set()
     records_by_key: dict[tuple[str, str, str, str | None, str, int, str], dict[str, Any]] = {}
     for record in records:
@@ -344,85 +340,15 @@ def main() -> int:
                 if set(item_ids) - known_ids != expected_ids:
                     selection_record_errors.append(f"{path}: OOD IDs differ from the selection manifest")
 
-        if record.get("method") == "gated":
-            required_fields = (
-                "known_samples",
-                "ood_samples",
-                "total_samples",
-                "accepted_ood_count",
-                "updated_ood_count",
-                "ood_cache_occupancy",
-                "final_prototype_drift",
-            )
-            for field in required_fields:
-                if field not in metrics:
-                    safety_errors.append(f"{path}: missing gated metric {field}")
-            if record.get("actions") != metrics:
-                safety_errors.append(f"{path}: gated actions disagree with metrics")
-            if (
-                _integer(metrics.get("known_samples")) != target_count
-                or _integer(metrics.get("ood_samples")) != expected_ood_count
-                or _integer(metrics.get("total_samples")) != target_count + expected_ood_count
-            ):
-                safety_errors.append(f"{path}: gated metric denominators do not match the receipt")
-            for field in ("accepted_ood_count", "updated_ood_count", "ood_cache_occupancy"):
-                if _integer(metrics.get(field)) != 0:
-                    safety_errors.append(f"{path}: {field}={metrics.get(field)}")
-            drift = metrics.get("final_prototype_drift")
-            if (
-                isinstance(drift, bool)
-                or not isinstance(drift, (int, float))
-                or not 0 <= drift <= lock["acceptance"]["max_prototype_drift"]
-            ):
-                safety_errors.append(f"{path}: prototype drift exceeds the locked bound")
-            try:
-                accepted, reason = prediction_change_acceptance(metrics, lock["acceptance"])
-            except OverflowError:
-                accepted, reason = False, "invalid prediction-change count"
-            if not accepted:
-                acceptance_errors.append(f"{path}: {reason}")
-
-    for key in expected_keys:
-        if key[-1] != "gated":
-            continue
-        frozen_key = (*key[:-1], "frozen")
-        gated_key = (*key[:-1], "gated")
-        frozen_record = records_by_key.get(frozen_key)
-        gated_record = records_by_key.get(gated_key)
-        if frozen_record is None or gated_record is None:
-            continue
-        if frozen_record.get("stream_item_ids") != gated_record.get("stream_item_ids"):
-            schema_errors.append(f"{gated_record['_path']}: paired stream order mismatch")
-        frozen_metrics = frozen_record.get("metrics", {})
-        gated_metrics = gated_record.get("metrics", {})
-        if not isinstance(frozen_metrics, dict) or not isinstance(gated_metrics, dict):
-            metric_errors.append(f"{gated_record['_path']}: invalid paired metrics")
-            continue
-        for metric, rule in lock["acceptance"]["metrics"].items():
-            reference = frozen_metrics.get(metric)
-            candidate = gated_metrics.get(metric)
-            if not isinstance(reference, (int, float)) or isinstance(reference, bool) or not math.isfinite(float(reference)):
-                metric_errors.append(f"{gated_record['_path']}: frozen {metric} is missing or non-finite")
-                continue
-            if not isinstance(candidate, (int, float)) or isinstance(candidate, bool) or not math.isfinite(float(candidate)):
-                metric_errors.append(f"{gated_record['_path']}: gated {metric} is missing or non-finite")
-                continue
-            delta = float(candidate) - float(reference)
-            margin = float(rule["margin"])
-            if rule["direction"] == "maximize" and delta < -margin:
-                metric_errors.append(f"{gated_record['_path']}: {metric} regression {delta:.6f} exceeds {-margin:.6f}")
-            if rule["direction"] == "minimize" and delta > margin:
-                metric_errors.append(f"{gated_record['_path']}: {metric} increase {delta:.6f} exceeds {margin:.6f}")
-
     if expected_revision == "unavailable" or revisions != {expected_revision}:
         provenance_errors.append(f"receipt revisions {sorted(revisions)} do not match current {expected_revision}")
-    errors.extend(schema_errors + provenance_errors + safety_errors + selection_record_errors + acceptance_errors + metric_errors)
-    checks.append({"name": "receipt_schema", "status": "PASS" if not schema_errors else "FAIL", "errors": len(schema_errors)})
-    checks.append({"name": "receipt_provenance", "status": "PASS" if not provenance_errors else "FAIL", "errors": len(provenance_errors)})
-    checks.append({"name": "gated_ood_safety", "status": "PASS" if not safety_errors else "FAIL", "errors": len(safety_errors)})
-    checks.append({"name": "selection_manifests", "status": "PASS" if not selection_record_errors else "FAIL", "errors": len(selection_record_errors)})
-    checks.append({"name": "prediction_change_acceptance", "status": "PASS" if not acceptance_errors else "FAIL", "errors": len(acceptance_errors)})
-    checks.append({"name": "noninferiority_margins", "status": "PASS" if not metric_errors else "FAIL", "errors": len(metric_errors)})
+    policy_summary, policy_errors = assess_pairs(records, lock.get("acceptance", {}))
+    policy_errors["receipt_schema"].extend(schema_errors)
+    policy_errors["receipt_provenance"] = provenance_errors
+    policy_errors["selection_manifests"] = selection_record_errors
+    for name, failures in policy_errors.items():
+        errors.extend(failures)
+        checks.append({"name": name, "status": "FAIL" if failures else "PASS", "errors": len(failures)})
 
     summary_errors: list[str] = []
     summary_path = receipts_root / "summary.csv"
@@ -464,7 +390,7 @@ def main() -> int:
     run_manifest_path = receipts_root / "run_manifest.json"
     try:
         run_manifest = _read_json(run_manifest_path)
-        if run_manifest.get("status") != "pass" or run_manifest.get("evaluation_phase") != "held_out":
+        if run_manifest.get("status") != "generated" or run_manifest.get("evaluation_phase") != "held_out":
             run_manifest_errors.append("run manifest status or phase is invalid")
         if run_manifest.get("heldout_lock_sha256") != lock_hash:
             run_manifest_errors.append("run manifest lock hash mismatch")
@@ -496,6 +422,7 @@ def main() -> int:
         "errors": errors,
         "git_revision": expected_revision,
         "receipt_revisions": sorted(revisions),
+        "summary": policy_summary,
     }
     output = receipts_root / "heldout_audit.json"
     output.parent.mkdir(parents=True, exist_ok=True)

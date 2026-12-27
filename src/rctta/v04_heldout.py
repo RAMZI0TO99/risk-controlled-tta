@@ -8,7 +8,9 @@ from typing import Any
 from .protocol import load_manifest
 from .provenance import canonical_hash, code_sha256, file_sha256, lock_sha256
 from .v03_protocol import validate_prompt_mapping
+from .v04_acceptance import verify_acceptance
 from .v04_ood import verify_ood_manifest
+from .v04_protocol import verify_bootstrap_inputs
 
 
 def heldout_lock_hash(lock: dict[str, Any]) -> str:
@@ -47,6 +49,7 @@ def verify_v04_heldout_lock(
         raise TypeError("v0.4 held-out lock is missing provenance")
     if provenance.get("lock_sha256") != heldout_lock_hash(lock):
         raise ValueError("v0.4 held-out lock self-hash does not match")
+    verify_acceptance(lock)
     heldout = lock.get("heldout")
     if not isinstance(heldout, dict):
         raise TypeError("v0.4 held-out contract is missing")
@@ -64,6 +67,7 @@ def verify_v04_heldout_lock(
         raise ValueError("v0.4 held-out parent lock file hash does not match")
     if lock_sha256(parent_lock) != parent.get("canonical_lock_sha256"):
         raise ValueError("v0.4 held-out parent lock canonical hash does not match")
+    verify_acceptance(parent_lock)
 
     config_path = _repo_path(root_path, provenance["config_path"], "held-out config")
     if file_sha256(config_path) != provenance.get("config_file_sha256"):
@@ -74,8 +78,6 @@ def verify_v04_heldout_lock(
     code_files = provenance.get("code_files")
     if not isinstance(code_files, list) or not code_files:
         raise ValueError("v0.4 held-out code_files is missing")
-    if "src/rctta/protocol.py" not in code_files:
-        raise ValueError("v0.4 held-out prediction-change policy code is not bound")
     for relative_path in code_files:
         _repo_path(root_path, relative_path, "held-out code file")
     if code_sha256(root_path, tuple(str(path) for path in code_files)) != provenance.get("code_sha256"):
@@ -111,16 +113,8 @@ def verify_v04_heldout_lock(
         raise ValueError("v0.4 held-out bootstrap lock file hash does not match")
     bootstrap = _load_yaml(ancestor_path)["bootstrap"]
     dependency = bootstrap["dependency_lock"]
-    weights = [item for item in bootstrap["external_artifacts"] if item["id"] == "openclip_vit_b16_openai"]
-    if len(weights) != 1 or provenance.get("model_checkpoint") != weights[0]["relative_path"]:
-        raise ValueError("v0.4 held-out model checkpoint differs from the bootstrap")
-    required = {
-        **parent_lock["provenance"]["artifacts"],
-        dependency["path"]: dependency["sha256"],
-        weights[0]["relative_path"]: weights[0]["sha256"],
-    }
-    if artifacts != required:
-        raise ValueError("v0.4 held-out artifact bindings differ from the bootstrap or parent")
+    verify_bootstrap_inputs(provenance, bootstrap)
+    verify_bootstrap_inputs(parent_lock["provenance"], bootstrap)
     for relative_path, expected_hash in artifacts.items():
         artifact_path = _repo_path(root_path, relative_path, "held-out artifact")
         if not verify_external_inputs and relative_path != dependency["path"]:
