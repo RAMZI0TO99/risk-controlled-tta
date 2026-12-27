@@ -132,7 +132,7 @@ provenance:
   - src/rctta/v04_heldout.py
   - src/rctta/v04_ood.py
   - src/rctta/v04_protocol.py
-  code_sha256: d196145c7cd23b3b9af6e29246d3647da9df73f10708733826f409c72b96eb21
+  code_sha256: 1f406bbca780ff66e2931731e025d004eacb3bda1d5fa72253f079b04e86bd6b
   split_manifests:
     configs/splits/cifar100_split.json: 47933ee622e57f7922e099feaa1cae73174e03e703a0120a620103a53d95f564
     configs/splits/cifar100_heldout_split.json: 5475c3a9b75cbae89df39b0e23a44627b104596bf9412662a484d73359aa2a22
@@ -140,4 +140,4 @@ provenance:
     configs/ood_pools/v0.4.0_ood_sources.json: a20052030bc4b32035d796b4e8071b4cce739c57a6c4369cb6004bce512dc7e8
   artifacts:
     data/raw/cifar100/cifar-100-python.tar.gz: 85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7
-  lock_sha256: cf29338477cbb99f95bf94d3c1e6c999012b3f9353e571b39eafb201c5b8e8ee
+  lock_sha256: 416d42238d4832095b82afce4a28e34096f0a3d4f44838abd6fd5e33ae805512

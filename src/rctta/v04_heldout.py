@@ -42,16 +42,16 @@ def verify_v04_heldout_lock(
         raise ValueError("v0.4 held-out lock must describe held-out evaluation")
     if lock.get("protocol_cycle") != "v0.4.0":
         raise ValueError("v0.4 held-out lock protocol cycle is incorrect")
-    if lock.get("provenance", {}).get("lock_sha256") != heldout_lock_hash(lock):
+    provenance = lock.get("provenance")
+    if not isinstance(provenance, dict):
+        raise TypeError("v0.4 held-out lock is missing provenance")
+    if provenance.get("lock_sha256") != heldout_lock_hash(lock):
         raise ValueError("v0.4 held-out lock self-hash does not match")
     if require_locked and (
         lock.get("status") != "locked" or lock.get("heldout", {}).get("evaluation_allowed") is not True
     ):
         raise ValueError("v0.4 held-out evaluation is closed by the lock")
 
-    provenance = lock.get("provenance")
-    if not isinstance(provenance, dict):
-        raise TypeError("v0.4 held-out lock is missing provenance")
     parent = lock.get("parent_protocol_lock")
     if not isinstance(parent, dict):
         raise TypeError("v0.4 held-out lock is missing parent_protocol_lock")

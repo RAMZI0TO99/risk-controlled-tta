@@ -149,6 +149,20 @@ def test_heldout_lock_requires_artifact_bindings() -> None:
         )
 
 
+def test_heldout_lock_rejects_missing_provenance_without_attribute_error() -> None:
+    lock = loaded_yaml(LOCK_PATH)
+    mutated = copy.deepcopy(lock)
+    mutated["provenance"] = None
+    with pytest.raises(TypeError, match="missing provenance"):
+        verify_v04_heldout_lock(
+            mutated,
+            root=ROOT,
+            lock_path=LOCK_PATH,
+            require_locked=False,
+            verify_external_inputs=False,
+        )
+
+
 def test_heldout_lock_requires_manifest_count_to_match_target_count() -> None:
     lock = loaded_yaml(LOCK_PATH)
     mutated = copy.deepcopy(lock)

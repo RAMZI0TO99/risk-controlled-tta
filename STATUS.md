@@ -630,7 +630,7 @@ file SHA is
 
 The held-out lock is
 `configs/v0.4.0_heldout_lock.yaml` with lock SHA
-`cf29338477cbb99f95bf94d3c1e6c999012b3f9353e571b39eafb201c5b8e8ee`. It
+`416d42238d4832095b82afce4a28e34096f0a3d4f44838abd6fd5e33ae805512`. It
 binds the v0.4 development lock, prompt mapping, both split manifests, the
 three OOD pool sources, the CIFAR-100 archive, and the held-out evaluator.
 Its status is `prepared` and `evaluation_allowed` is `false`.
@@ -655,7 +655,7 @@ The v0.4 lock also received a line-ending repair documented in
 checkout, and the development lock SHA is
 `9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279`. The
 prepared held-out lock is
-`cf29338477cbb99f95bf94d3c1e6c999012b3f9353e571b39eafb201c5b8e8ee` and
+`416d42238d4832095b82afce4a28e34096f0a3d4f44838abd6fd5e33ae805512` and
 remains closed. Bounded receipts must be regenerated at the repaired commit.
 
 The held-out verifier now recomputes the locked target count, parent-file and
