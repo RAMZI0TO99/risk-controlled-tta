@@ -1,11 +1,29 @@
 # Receipt and protocol audit
 
-Updated 2026-12-26 (`v0.3.1` published, live-audited, and integrated into `main`).
+## Corrected maintenance verdict, 2026-12-27
 
-## Current verdict (`v0.3.1`)
+Use [v0.3.2](https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.3.2)
+and the [corrected commands](REPRODUCE_V0.3.2.md). Both GitHub asset
+digests matched the previously downloaded ZIPs. With imports confined to
+each extraction plus the existing third-party dependencies, both receipt
+audits passed 8/8 checks with 80 receipts, 48 intervals and zero errors.
+
+The v0.3.1 manifest accurately describes the files it contains, but the
+package omits six Python files from its source tag. An editable environment
+can import another checkout's modules. Five isolated protocol tests passed
+and Ruff reported three I001 errors in the extracted package. The original
+Ruff verdict below is superseded.
+
+The v0.3.2 ZIP contains all 20 source files, 283 manifest entries and 284
+ZIP entries. Six isolated tests, Ruff and the dependency check passed.
+The preserved evidence supports the same metrics as before. See the
+[v0.4 review packet](V0.4_REVIEW_PACKET.md) for the separate development
+decision.
+
+## Historical verdict (`v0.3.1`, 2026-12-26)
 
 The v0.3 protocol cycle completed its CIFAR-100 held-out evidence slice and
-the v0.3.1 maintenance release. The current release record is
+the v0.3.1 maintenance release. The original release record is
 `PHASE2_LIVE_AUDIT_v0.3.1.md` and the public package is
 `v0.3.1_heldout_cifar100_maintenance_2026-12-26.zip`.
 

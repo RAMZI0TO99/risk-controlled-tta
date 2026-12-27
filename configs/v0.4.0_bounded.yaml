@@ -45,7 +45,7 @@ adaptation:
   confidence_quantile: 0.1
   min_pseudolabel_precision: 0.9
   agreement_threshold: 1.0
-  ood_quantile: 0.95
+  ood_quantile: 0.1
 evaluation:
   metrics:
   - accuracy

@@ -350,6 +350,8 @@ def test_full_release_deep_integrity_passes_when_results_present(tmp_path: Path)
     heldout_root = root / "results" / "heldout_matrix" / "heldout_ae50615446d3"
     if not dev_root.is_dir() or not heldout_root.is_dir():
         pytest.skip("Full regenerated v0.2.0 results directories not present in source-only checkout")
+    if not (root / "data/raw/cifar10/cifar-10-python.tar.gz").is_file():
+        pytest.skip("Full regenerated v0.2.0 CIFAR-10 artifact is not materialized in this checkout")
 
     report = VRI.verify_release(
         root=root,

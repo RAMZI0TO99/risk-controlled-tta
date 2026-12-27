@@ -8,6 +8,7 @@ from typing import Any
 
 from .provenance import canonical_hash, file_sha256, lock_sha256
 from .v03_protocol import validate_fixed_splits, validate_prompt_mapping
+from .v04_acceptance import verify_acceptance
 from .v04_ood import verify_ood_manifest
 
 
@@ -51,6 +52,9 @@ def verify_v04_protocol_lock(
         raise TypeError("v0.4 lock is missing provenance")
     if provenance.get("lock_sha256") != v04_lock_hash(lock):
         raise ValueError("v0.4 lock self-hash does not match")
+    verify_acceptance(lock)
+    if lock.get("evaluation_phase") != "development":
+        raise ValueError("v0.4 development lock has the wrong phase")
 
     parent = lock.get("parent_protocol_lock")
     if not isinstance(parent, dict):
@@ -61,6 +65,7 @@ def verify_v04_protocol_lock(
         raise ValueError("v0.4 parent lock file hash does not match")
     if lock_sha256(parent_lock) != parent.get("canonical_lock_sha256"):
         raise ValueError("v0.4 parent lock canonical hash does not match")
+    verify_bootstrap_inputs(provenance, parent_lock["bootstrap"])
 
     config_path = root_path / str(provenance["config_path"])
     if file_sha256(config_path) != provenance.get("config_file_sha256"):
@@ -87,7 +92,8 @@ def verify_v04_protocol_lock(
     if not isinstance(artifacts, dict) or not artifacts:
         raise ValueError("v0.4 artifacts are missing")
     for relative_path, expected_hash in artifacts.items():
-        if file_sha256(root_path / str(relative_path)) != expected_hash:
+        path = (root_path / relative_path).resolve()
+        if not path.is_relative_to(root_path) or file_sha256(path) != expected_hash:
             raise ValueError(f"v0.4 artifact hash mismatch: {relative_path}")
 
     pool_manifests = provenance.get("pool_manifests")
@@ -115,6 +121,8 @@ def verify_v04_protocol_lock(
         raise TypeError("v0.4 stream_contract is missing")
     if stream.get("orders") != ["random", "class_blocks", "dirichlet"]:
         raise ValueError("v0.4 stream orders are incorrect")
+    if lock.get("stream_orders") != stream["orders"] or lock.get("seeds") != stream.get("stream_seeds"):
+        raise ValueError("v0.4 matrix scope differs from the stream contract")
     if float(stream.get("dirichlet_alpha")) != 0.3 or int(stream.get("dirichlet_num_slots")) != 20:
         raise ValueError("v0.4 Dirichlet contract is incorrect")
     if stream.get("ood_interleave") != "uniform":
@@ -145,6 +153,21 @@ def verify_v04_protocol_lock(
             prompt_mapping_sha256=prompt_sha,
             verify_sources=True,
         )
+
+
+def verify_bootstrap_inputs(provenance: dict, bootstrap: dict) -> None:
+    """Require both phases to bind the original dependency, model and data hashes."""
+    dependency = bootstrap["dependency_lock"]
+    required = {dependency["path"]: dependency["sha256"]}
+    for item in bootstrap["external_artifacts"]:
+        if item["id"] == "openclip_vit_b16_openai":
+            if provenance.get("model_checkpoint") != item["relative_path"]:
+                raise ValueError("v0.4 model checkpoint differs from the bootstrap")
+        elif item["id"] != "cifar100_python_archive":
+            continue
+        required[item["relative_path"]] = item["sha256"]
+    if len(required) != 3 or provenance.get("artifacts") != required:
+        raise ValueError("v0.4 artifact bindings differ from the bootstrap")
 
 
 def _load_yaml(path: Path) -> dict[str, Any]:

@@ -588,13 +588,92 @@ resamples. The regenerated intervals are in
 - No target labels are consumed by the adaptation code. They are used only by
   the evaluation receipt.
 
+## v0.4 bounded development matrix
+
+The prepared v0.4 lock now binds the bounded evaluator and receipt auditor.
+The source-only OOD gate uses `ood_quantile: 0.1` after the initial 0.95
+setting admitted CIFAR-10 items. This stricter setting was selected from the
+known CIFAR-100 calibration pool before the rerun.
+
+Commit `113501330c8b03b82f610de7af50ee09e2483475` regenerated the full bounded
+matrix with all five locked seeds, random, class-block, and true Dirichlet
+orders, clean streams, and 5%, 10%, and 20% contamination from EuroSAT,
+Oxford-IIIT Pet, and CIFAR-10. The run contains 300 method receipts and 30
+selection manifests under
+`results/dev_matrix/v0.4_bounded_cifar100`.
+
+The fail-closed audit passed 15 checks. It found one consistent clean Git
+revision, 300 unique receipts, one fixed target ID set across all seeds and
+orders, valid selection-manifest hashes, finite metrics, zero accepted OOD
+items, zero OOD updates, and zero OOD cache occupancy. The original development
+audit counted zero OOD admissions and updates as safe rejection. That check
+does not establish whether known items were rejected before adaptation.
+
+The full corruption matrix was generated at commit
+`b71e06763db9f39fd0c4cb947648ad8b99683829`. It contains 1,500 receipts and
+passes the 16-check audit at
+`results/dev_matrix/v0.4_corruption_cifar100/receipt_audit.json`.
+
+**Decision on 2026-12-27 — keep held-out evaluation closed.** Replaying the
+prepared change rule on the archived development measurements gives 45 passes
+and 705 failures across 750 gated streams. No known top-1 prediction changed,
+including in the 300 streams with known updates. All OOD safety counts were
+zero. The archived run lacks the per-example outputs needed for paired
+confidence intervals and Holm correction. See [the review packet](V0.4_REVIEW_PACKET.md)
+for the command, evidence limits and required follow-up.
+
+## v0.4 held-out lock preparation
+
+Draft PR #12 contains the prepared held-out lock.
+`configs/splits/cifar100_heldout_split.json` contains the 5,000 indices from
+the unused partition of the development CIFAR-100 split. Its manifest SHA is
+`11cd944f02a68a3cbb893b68b5da7c0025ba4016760d14e14f323d84a69c470d`, and its
+file SHA is
+`5475c3a9b75cbae89df39b0e23a44627b104596bf9412662a484d73359aa2a22`.
+
+The held-out lock is
+`configs/v0.4.0_heldout_lock.yaml` with lock SHA
+`2be35bfa536fd9806011a3279f3699be41dd66ccf7e4823f553dd5625d84b5ea`. It
+binds the v0.4 development lock, prompt mapping, both split manifests, the
+three OOD pool sources, the CIFAR-100 archive, the OpenCLIP checkpoint,
+`uv.lock`, the evaluator, and the shared prediction-change policy.
+Its status is `prepared` and `evaluation_allowed` is `false`.
+
+`uv run python scripts/run_v04_heldout.py --dry-run` returns `CLOSED` without
+requiring external datasets. The `--preflight` path reports `INPUTS_VERIFIED`
+after checking the bound inputs without loading the model or writing receipts.
+The prepared lock refuses execution before model loading. The held-out audit also
+requires an explicitly opened lock. No held-out receipts have been generated.
+
+The OOD selection scopes are now documented in `V0.4_OOD_SELECTION.md`. The
+pool manifest's 3,500-item count is the full CIFAR-100 target partition. The
+bounded development cap and held-out development reservation both use 128
+known items, with the held-out evaluator excluding the deterministic development
+reservation before applying its offset seed. The regression coverage is in
+`tests/test_v04_ood_selection_contract.py` and does not change the existing
+receipts or open the held-out lock.
+
+The v0.4 lock also received a line-ending repair documented in
+`V0.4_LINE_ENDINGS.md`. All lock-bound source files are now LF in the clean
+checkout. The archived development lock SHA is
+`9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279`.
+The corruption matrix above retains that lock. The successor development
+lock SHA is `03dc0ca6b1dfcf76a5f41b65e230f25f84e289829d8d5cf8667ec0f0ca691cd8`.
+Both phases now use `src/rctta/v04_acceptance.py`. The read-only historical
+replay produced the same 45 passes and 705 prediction-change failures with
+no OOD, telemetry or point-margin violations.
+
+The held-out verifier now recomputes the locked target count, parent-file and
+manifest hashes, label range, and split disjointness. The held-out audit is
+fail-closed on the complete 1,500-receipt matrix, all 45 selection manifests,
+stream IDs, provenance, summary rows, run-manifest digest, OOD safety, and the
+change-or-safe-rejection policy.
+
 ## Next actions
 
-1. Review and merge `codex/v0.3.1-maintenance` into `main` if the maintenance
-   documentation should become part of the default branch. The published
-   `v0.3.1` tag and asset remain immutable.
-2. Keep v0.3.1 as the reproducibility baseline while defining the v0.4
-   development question, data contract, and acceptance criteria.
-3. Do not start another held-out evaluation until its development lock,
-   receipt audit, and external review scope are recorded.
-
+1. Add paired per-example outputs and independent interval and Holm replay
+   to both pipelines. Investigate the 300 updating streams on development data.
+2. Check the method on development data only. Preserve all three zero-OOD
+   limits and recompute paired intervals and Holm corrections from those outputs.
+3. Review the new evidence and both draft PRs independently before any
+   held-out decision. Preserve the existing receipts and public releases.

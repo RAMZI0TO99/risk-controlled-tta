@@ -146,7 +146,8 @@ def test_prepared_heldout_lock_is_tied_to_development_lock() -> None:
     config_path = root / "configs/pilot.yaml"
     required_artifacts = [
         root / str(relative_path)
-        for relative_path in parent["provenance"].get("artifacts", {})
+        for lock in (parent, heldout)
+        for relative_path in lock["provenance"].get("artifacts", {})
     ]
     if any(not path.is_file() for path in required_artifacts):
         pytest.skip("v0.2 external artifacts are not materialized in this checkout")

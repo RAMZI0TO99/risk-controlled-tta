@@ -6,36 +6,35 @@ source-only calibration, fixed dataset splits, random and Dirichlet streams,
 explicit OOD update gates, paired hierarchical non-inferiority testing with
 within-family Holm multiplicity control, and receipt-level provenance.
 
-## Current release (`v0.3.1`)
+## Corrected release (`v0.3.2`)
 
-The current public release is
-[v0.3.1](https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.3.1),
-a maintenance package for the v0.3 CIFAR-100 held-out protocol. It repairs the
-earlier package's line-ending and file-selection drift while preserving the
-locked evaluation evidence.
+Use [v0.3.2](https://github.com/RAMZI0TO99/risk-controlled-tta/releases/tag/v0.3.2)
+for standalone reproduction. It includes the six Python files omitted
+from the v0.3.1 ZIP and retains the original evaluation evidence.
 
-- **Release tag** `v0.3.1` at commit `458c468e8d01c3d287fad7823b58adb864a422a9`
+- **Release tag** `v0.3.2` at commit `9faf20cdca6d721fc11ee9dc60e20cb6f1d2dd1a`
 - **Source tag** `v0.3.0` at commit `2dddf41d20ced541d51cd912c39167768a087453`
 - **Maintenance lock** `configs/v0.3.1_heldout_lock.yaml`
 - **Maintenance lock canonical SHA-256** `2b742ac0e3573ecbf84ef8990ceccdc1a6eb21356ed708cae36e8850a4531f2f`
 - **Maintenance code SHA-256** `88a0b2b04cd156433ccdc3b3eeb6995fc0dffd77f611f874ce24ca3153e7fd01`
-- **Release archive** `v0.3.1_heldout_cifar100_maintenance_2026-12-26.zip`
-- **Release archive SHA-256** `738442f55c9ec35af4781c1720db663a9700b4d50b5c8d33501df93af91fc79c`
-- **Release archive size** `643,216,817` bytes
-- **Package manifest canonical SHA-256** `bef0e8ea6ef26d0db16e814e14e46bf6171c92ebeb4c6076c1fbd6c266d7664c`
+- **Release archive** `v0.3.2_heldout_cifar100_maintenance_2026-12-26.zip`
+- **Release archive SHA-256** `9f43b1cede297b75f47ff2f295e4ba4f3cfa3a7dfad65c9ce6489fe363b1dbfa`
+- **Release archive size** `643,232,891` bytes
+- **Package manifest canonical SHA-256** `59b170f91fff951a6d98e43b363ace0d463682d125808cf3b14cdff342815f04`
 - **Held-out evidence** 80 receipts and 48 paired intervals
 - **Live Phase 2 audit** 8/8 checks passed with 0 errors
 
-The v0.3.1 archive excludes raw datasets and model weights. CIFAR-100 is
+The v0.3.2 archive excludes raw datasets and model weights. CIFAR-100 is
 materialized separately and verified against SHA-256
 `85cd44d02ba6437773c5bbd22e183051d648de2e7d6b014e1ef29b855ba677a7`.
 The receipts retain the original generating commit
 `6df9c3087a70dbedbffcd1a9c72b484ef09861b7`. No new model evaluation was run
 for this maintenance package.
 
-Follow [REPRODUCE_V0.3.1.md](REPRODUCE_V0.3.1.md) to replay the public package.
-The full live audit is recorded in
-[PHASE2_LIVE_AUDIT_v0.3.1.md](PHASE2_LIVE_AUDIT_v0.3.1.md).
+Follow [the corrected reproduction guide](REPRODUCE_V0.3.2.md) to replay
+the public package. The [v0.3.2 live audit](https://github.com/RAMZI0TO99/risk-controlled-tta/blob/8ddf8e15ed33f6c9016916d96aa27b33f38c6f69/PHASE2_LIVE_AUDIT_v0.3.2.md)
+records the download checks. The [v0.4 development decision](V0.4_REVIEW_PACKET.md)
+keeps the new held-out evaluation closed.
 
 ## Historical final release (`v0.2.0-final`)
 
@@ -96,8 +95,8 @@ The bootstrap procedure and current verification are documented in
 lock, pool commands, five-seed evaluator, and receipt audit are documented in
 `V0.3.0_HELDOUT.md`. That audit covers 80 receipts and 48 paired intervals with
 zero gated OOD updates, admissions, or cache occupancy. The v0.3.1 maintenance
-lock, package builder, and public replay are documented in
-`V0.3.1_MAINTENANCE.md` and `REPRODUCE_V0.3.1.md`. The v0.2.1 tag and its
+lock and the corrected package replay are documented in
+`V0.3.1_MAINTENANCE.md` and `REPRODUCE_V0.3.2.md`. The v0.2.1 tag and its
 frozen evidence remain unchanged.
 
 ## Verified results (`v0.2.0-final`)
@@ -248,7 +247,7 @@ evaluation locks:
 
 ## Reproduction
 
-Follow [REPRODUCE_V0.3.1.md](REPRODUCE_V0.3.1.md) to verify `v0.3.1` in a clean-room
+Follow [REPRODUCE_V0.3.2.md](REPRODUCE_V0.3.2.md) to verify `v0.3.2` in a clean-room
 checkout and fresh Python environment. It verifies the release ZIP against its
 GitHub Release digest, checks `PACKAGE_MANIFEST.json` and all packaged files,
 materializes CIFAR-100 with its locked SHA-256, runs the protocol tests and
@@ -258,7 +257,7 @@ remains in [REPRODUCE.md](REPRODUCE.md).
 ## Project documents
 
 - [REPRODUCE.md](REPRODUCE.md) — Clean-room verification procedure for `v0.2.0-final`.
-- [REPRODUCE_V0.3.1.md](REPRODUCE_V0.3.1.md) — Clean-room verification procedure for `v0.3.1`.
+- [REPRODUCE_V0.3.2.md](REPRODUCE_V0.3.2.md) — Corrected verification procedure for `v0.3.2`.
 - [AUDIT.md](AUDIT.md) — Scientific, receipt, and protocol audit record.
 - [STATUS.md](STATUS.md) — Implementation and evidence state.
 - [V0.2.1_MAINTENANCE.md](V0.2.1_MAINTENANCE.md) — Post-release audit-hardening
