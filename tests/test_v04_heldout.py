@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import copy
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -30,6 +32,18 @@ def test_heldout_dry_run_does_not_require_external_sources() -> None:
     assert config["evaluation"]["target_limit"] == 5000
     assert lock["status"] == "prepared"
     assert lock["heldout"]["evaluation_allowed"] is False
+
+
+def test_heldout_audit_direct_entry_point_is_importable() -> None:
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "audit_v04_heldout.py"), "--help"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "--receipts-root" in result.stdout
 
 
 def test_heldout_dry_run_and_preflight_are_mutually_exclusive() -> None:

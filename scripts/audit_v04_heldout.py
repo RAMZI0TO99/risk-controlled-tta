@@ -12,7 +12,13 @@ from typing import Any
 from rctta.protocol import load_manifest, prediction_change_acceptance
 from rctta.provenance import canonical_hash, file_sha256, git_revision, loaded_yaml
 from rctta.v04_heldout import verify_v04_heldout_lock
-from scripts.run_v04_heldout import _development_reserved_indices, _heldout_selection_indices
+
+try:
+    from scripts.run_v04_heldout import _development_reserved_indices, _heldout_selection_indices
+except ModuleNotFoundError as error:
+    if error.name != "scripts":
+        raise
+    from run_v04_heldout import _development_reserved_indices, _heldout_selection_indices
 
 METHODS = ("frozen", "gated")
 
