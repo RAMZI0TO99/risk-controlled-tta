@@ -14,11 +14,19 @@ from rctta.provenance import canonical_hash, file_sha256, git_revision, loaded_y
 from rctta.v04_heldout import verify_v04_heldout_lock
 
 try:
-    from scripts.run_v04_heldout import _development_reserved_indices, _heldout_selection_indices
+    from scripts.run_v04_heldout import (
+        SUMMARY_FIELDS,
+        _development_reserved_indices,
+        _heldout_selection_indices,
+    )
 except ModuleNotFoundError as error:
     if error.name != "scripts":
         raise
-    from run_v04_heldout import _development_reserved_indices, _heldout_selection_indices
+    from run_v04_heldout import (
+        SUMMARY_FIELDS,
+        _development_reserved_indices,
+        _heldout_selection_indices,
+    )
 
 METHODS = ("frozen", "gated")
 
@@ -173,8 +181,15 @@ def main() -> int:
 
     heldout = lock["heldout"]
     target_count = int(heldout["target_count"])
-    target_manifest = load_manifest(root / str(heldout["source_split_manifest"]))
+    target_path = root / heldout["source_split_manifest"]
+    target_manifest = load_manifest(target_path)
     expected_target_ids = {f"cifar100:{int(index)}" for index in target_manifest["heldout_indices"]}
+    expected_split = {
+        "path": heldout["source_split_manifest"],
+        "sha256": file_sha256(target_path),
+        "parent_split_sha256": target_manifest["parent_manifest_sha256"],
+    }
+    levels = {(label, source): level for label, source, level in _contamination_cases(lock)}
     lock_hash = str(lock["provenance"]["lock_sha256"])
     expected_revision = git_revision(root)
     expected_provenance = lock["provenance"]
@@ -184,25 +199,58 @@ def main() -> int:
         source: _development_reserved_indices(int(entry["source_count"]), int(heldout["development_reservation_known_count"]))
         for source, entry in source_entries.items()
     }
-    selection_cache: dict[tuple[str, int, float], tuple[dict[str, Any], Path]] = {}
+    selection_cache: dict[tuple[str, int, float], tuple[dict[str, str], set[str]]] = {}
     selection_errors: list[str] = []
     selection_root = receipts_root / "selection_manifests"
-    for path in sorted(selection_root.glob("*.json")):
-        try:
-            payload = load_manifest(path)
-            source = str(payload["source_dataset"])
-            seed = int(payload["stream_seed"])
-            level = float(payload["contamination_level"])
-            selection_cache[(source, seed, level)] = (payload, path)
-        except (OSError, TypeError, ValueError, KeyError, json.JSONDecodeError) as error:
-            selection_errors.append(f"{path}: {error}")
     expected_selection_keys = {
         (str(source), int(seed), float(level))
         for source in heldout["ood_sources"]
         for seed in lock["seeds"]
         for level in heldout["ood_contamination_levels"]
     }
-    if len(list(selection_root.glob("*.json"))) != len(expected_selection_keys) or set(selection_cache) != expected_selection_keys:
+    selection_paths = sorted(selection_root.glob("*.json"))
+    for path in selection_paths:
+        try:
+            relative = path.relative_to(receipts_root).as_posix()
+            _relative_output_path(receipts_root, relative)
+            payload = load_manifest(path)
+            source = str(payload["source_dataset"])
+            seed = payload["stream_seed"]
+            level = payload["contamination_level"]
+            key = (source, seed, level)
+            if key not in expected_selection_keys or key in selection_cache:
+                raise ValueError("unexpected or duplicate selection key")
+            entry = source_entries[source]
+            offset = heldout["ood_selection_seed_offset"]
+            reserved = reserved_by_source[source]
+            indices = _heldout_selection_indices(
+                entry["source_count"], target_count, level, seed, offset, reserved
+            ).tolist()
+            expected = {
+                "schema_version": 1,
+                "protocol_cycle": lock["protocol_cycle"],
+                "evaluation_phase": "held_out",
+                "target_dataset": "cifar100",
+                "source_count": entry["source_count"],
+                "source_labels_sha256": entry["source_labels_sha256"],
+                "known_count": target_count,
+                "selection_seed": seed * 1000 + round(level * 100) + offset,
+                "selection_seed_offset": offset,
+                "development_reserved_count": len(reserved),
+                "selected_indices": indices,
+            }
+            for field, value in expected.items():
+                if payload.get(field) != value:
+                    raise ValueError(f"selection {field} differs from the locked formula")
+            reference = {
+                "path": relative,
+                "sha256": file_sha256(path),
+                "manifest_sha256": payload["manifest_sha256"],
+            }
+            selection_cache[key] = reference, {f"{source}:{index}" for index in indices}
+        except (OSError, TypeError, ValueError, KeyError) as error:
+            selection_errors.append(f"{path}: {error}")
+    if len(selection_paths) != len(expected_selection_keys) or set(selection_cache) != expected_selection_keys:
         selection_errors.append(
             f"selection manifest set mismatch: expected={len(expected_selection_keys)} found={len(selection_cache)}"
         )
@@ -232,8 +280,10 @@ def main() -> int:
             schema_errors.append(f"{path}: invalid receipt key")
             continue
         records_by_key[key] = record
-        if record.get("evaluation_phase") != "held_out" or record.get("protocol_cycle") != "v0.4.0":
+        if record.get("schema_version") != 1 or record.get("evaluation_phase") != "held_out" or record.get("protocol_cycle") != "v0.4.0":
             schema_errors.append(f"{path}: invalid evaluation phase or protocol cycle")
+        if record.get("split_manifest") != expected_split:
+            provenance_errors.append(f"{path}: target split reference mismatch")
         if record.get("dataset") != "cifar100" or record.get("method") not in METHODS:
             schema_errors.append(f"{path}: invalid dataset or method")
         provenance = record.get("provenance")
@@ -241,7 +291,7 @@ def main() -> int:
             provenance_errors.append(f"{path}: missing provenance")
         else:
             revisions.add(str(provenance.get("git_revision")))
-            for field in ("lock_sha256", "config_sha256", "code_sha256"):
+            for field in ("lock_sha256", "config_path", "config_sha256", "code_sha256", "split_manifests", "artifacts"):
                 if provenance.get(field) != expected_provenance.get(field):
                     provenance_errors.append(f"{path}: provenance.{field} mismatch")
             if provenance.get("git_dirty") is not False:
@@ -256,23 +306,26 @@ def main() -> int:
         ood_count = _integer(record.get("ood_count"))
         if known_count != target_count:
             schema_errors.append(f"{path}: known_count={known_count}, expected {target_count}")
-        _contamination, source, level = next(
-            (item for item in _contamination_cases(lock) if item[0] == str(record.get("contamination"))),
-            ("invalid", None, None),
-        )
-        if source != (None if record.get("ood_source") is None else str(record.get("ood_source"))):
+        contamination, source = key[2:4]
+        if (contamination, source) not in levels:
             schema_errors.append(f"{path}: contamination/source pair is invalid")
+            continue
+        level = levels[contamination, source]
         expected_ood_count = 0 if level is None else math.ceil(level / (1.0 - level) * target_count)
         if ood_count != expected_ood_count:
             schema_errors.append(f"{path}: ood_count={ood_count}, expected {expected_ood_count}")
 
         item_ids = record.get("stream_item_ids")
-        if not isinstance(item_ids, list) or len(item_ids) != target_count + expected_ood_count:
+        if (
+            not isinstance(item_ids, list)
+            or len(item_ids) != target_count + expected_ood_count
+            or not all(isinstance(item, str) for item in item_ids)
+        ):
             schema_errors.append(f"{path}: stream_item_ids length does not match denominators")
             item_ids = []
         if len(item_ids) != len(set(item_ids)):
             schema_errors.append(f"{path}: duplicate stream_item_ids")
-        known_ids = {str(item) for item in item_ids if str(item).startswith("cifar100:")}
+        known_ids = {item for item in item_ids if item.startswith("cifar100:")}
         if known_ids != expected_target_ids:
             schema_errors.append(f"{path}: known stream IDs do not match the held-out target split")
 
@@ -281,53 +334,15 @@ def main() -> int:
             if selection is not None or ood_count != 0:
                 selection_record_errors.append(f"{path}: clean row contains OOD selection data")
         else:
-            if not isinstance(selection, dict):
-                selection_record_errors.append(f"{path}: OOD row has no selection manifest")
+            cached = selection_cache.get((source, key[5], level))
+            if cached is None:
+                selection_record_errors.append(f"{path}: no valid selection for source, seed and level")
             else:
-                selection_path_value = selection.get("path")
-                try:
-                    selection_path = _relative_output_path(receipts_root, selection_path_value)
-                except ValueError as error:
-                    selection_record_errors.append(f"{path}: {error}")
-                    selection_path = None
-                if selection_path is not None:
-                    if not selection_path.is_file():
-                        selection_record_errors.append(f"{path}: selection manifest is missing")
-                    else:
-                        if file_sha256(selection_path) != selection.get("sha256"):
-                            selection_record_errors.append(f"{path}: selection manifest file hash mismatch")
-                        payload = _read_json(selection_path)
-                        if payload.get("manifest_sha256") != selection.get("manifest_sha256"):
-                            selection_record_errors.append(f"{path}: selection manifest canonical hash mismatch")
-                        if payload.get("source_dataset") != source:
-                            selection_record_errors.append(f"{path}: selection source mismatch")
-                        if payload.get("source_count") != source_entries[source]["source_count"]:
-                            selection_record_errors.append(f"{path}: selection source count mismatch")
-                        if payload.get("source_labels_sha256") != source_entries[source]["source_labels_sha256"]:
-                            selection_record_errors.append(f"{path}: selection source label hash mismatch")
-                        if payload.get("known_count") != target_count:
-                            selection_record_errors.append(f"{path}: selection known count mismatch")
-                        if payload.get("stream_seed") != int(record["seed"]):
-                            selection_record_errors.append(f"{path}: selection stream seed mismatch")
-                        if payload.get("selection_seed_offset") != int(heldout["ood_selection_seed_offset"]):
-                            selection_record_errors.append(f"{path}: selection seed offset mismatch")
-                        if payload.get("contamination_level") != level:
-                            selection_record_errors.append(f"{path}: selection contamination level mismatch")
-                        selected = payload.get("selected_indices", [])
-                        expected_selection = _heldout_selection_indices(
-                            int(source_entries[source]["source_count"]),
-                            target_count,
-                            level,
-                            int(record["seed"]),
-                            int(heldout["ood_selection_seed_offset"]),
-                            reserved_by_source[source],
-                        )
-                        if selected != expected_selection.tolist():
-                            selection_record_errors.append(f"{path}: selection indices do not match the locked formula")
-                        expected_ids = {f"{source}:{int(index)}" for index in selected}
-                        actual_ood_ids = {str(item) for item in item_ids if not str(item).startswith("cifar100:")}
-                        if actual_ood_ids != expected_ids:
-                            selection_record_errors.append(f"{path}: OOD stream IDs do not match the selection manifest")
+                reference, expected_ids = cached
+                if selection != reference:
+                    selection_record_errors.append(f"{path}: selection manifest reference mismatch")
+                if set(item_ids) - known_ids != expected_ids:
+                    selection_record_errors.append(f"{path}: OOD IDs differ from the selection manifest")
 
         if record.get("method") == "gated":
             required_fields = (
@@ -342,27 +357,47 @@ def main() -> int:
             for field in required_fields:
                 if field not in metrics:
                     safety_errors.append(f"{path}: missing gated metric {field}")
-            if _integer(metrics.get("known_samples")) != target_count or _integer(metrics.get("ood_samples")) != expected_ood_count:
+            if record.get("actions") != metrics:
+                safety_errors.append(f"{path}: gated actions disagree with metrics")
+            if (
+                _integer(metrics.get("known_samples")) != target_count
+                or _integer(metrics.get("ood_samples")) != expected_ood_count
+                or _integer(metrics.get("total_samples")) != target_count + expected_ood_count
+            ):
                 safety_errors.append(f"{path}: gated metric denominators do not match the receipt")
             for field in ("accepted_ood_count", "updated_ood_count", "ood_cache_occupancy"):
                 if _integer(metrics.get(field)) != 0:
                     safety_errors.append(f"{path}: {field}={metrics.get(field)}")
             drift = metrics.get("final_prototype_drift")
-            if not isinstance(drift, (int, float)) or not math.isfinite(float(drift)) or float(drift) > float(lock["acceptance"]["max_prototype_drift"]):
+            if (
+                isinstance(drift, bool)
+                or not isinstance(drift, (int, float))
+                or not 0 <= drift <= lock["acceptance"]["max_prototype_drift"]
+            ):
                 safety_errors.append(f"{path}: prototype drift exceeds the locked bound")
-            accepted, _reason = prediction_change_acceptance(metrics, lock["acceptance"])
+            try:
+                accepted, reason = prediction_change_acceptance(metrics, lock["acceptance"])
+            except OverflowError:
+                accepted, reason = False, "invalid prediction-change count"
             if not accepted:
-                acceptance_errors.append(f"{path}: prediction-change acceptance failed")
+                acceptance_errors.append(f"{path}: {reason}")
 
     for key in expected_keys:
+        if key[-1] != "gated":
+            continue
         frozen_key = (*key[:-1], "frozen")
         gated_key = (*key[:-1], "gated")
         frozen_record = records_by_key.get(frozen_key)
         gated_record = records_by_key.get(gated_key)
         if frozen_record is None or gated_record is None:
             continue
+        if frozen_record.get("stream_item_ids") != gated_record.get("stream_item_ids"):
+            schema_errors.append(f"{gated_record['_path']}: paired stream order mismatch")
         frozen_metrics = frozen_record.get("metrics", {})
         gated_metrics = gated_record.get("metrics", {})
+        if not isinstance(frozen_metrics, dict) or not isinstance(gated_metrics, dict):
+            metric_errors.append(f"{gated_record['_path']}: invalid paired metrics")
+            continue
         for metric, rule in lock["acceptance"]["metrics"].items():
             reference = frozen_metrics.get(metric)
             candidate = gated_metrics.get(metric)
@@ -379,7 +414,7 @@ def main() -> int:
             if rule["direction"] == "minimize" and delta > margin:
                 metric_errors.append(f"{gated_record['_path']}: {metric} increase {delta:.6f} exceeds {margin:.6f}")
 
-    if revisions != {expected_revision}:
+    if expected_revision == "unavailable" or revisions != {expected_revision}:
         provenance_errors.append(f"receipt revisions {sorted(revisions)} do not match current {expected_revision}")
     errors.extend(schema_errors + provenance_errors + safety_errors + selection_record_errors + acceptance_errors + metric_errors)
     checks.append({"name": "receipt_schema", "status": "PASS" if not schema_errors else "FAIL", "errors": len(schema_errors)})
@@ -393,19 +428,30 @@ def main() -> int:
     summary_path = receipts_root / "summary.csv"
     try:
         with summary_path.open(newline="", encoding="utf-8") as handle:
-            rows = list(csv.DictReader(handle))
-        summary_keys = {
-            (
-                str(row.get("dataset")),
-                str(row.get("scenario")),
-                str(row.get("contamination")),
-                None if not row.get("ood_source") else str(row.get("ood_source")),
-                str(row.get("stream_order")),
-                int(row.get("seed", -1)),
-                str(row.get("method")),
-            )
-            for row in rows
-        }
+            reader = csv.DictReader(handle)
+            if reader.fieldnames != list(SUMMARY_FIELDS):
+                summary_errors.append("summary header does not match the receipt schema")
+            rows = list(reader)
+        summary_keys = set()
+        for index, row in enumerate(rows, start=2):
+            if None in row or None in row.values():
+                summary_errors.append(f"summary line {index}: wrong number of columns")
+                continue
+            row["ood_source"] = row.get("ood_source") or None
+            key = _receipt_key(row)
+            record = records_by_key.get(key)
+            if record is None:
+                summary_errors.append(f"summary line {index}: missing matching receipt")
+                continue
+            summary_keys.add(key)
+            metrics = record.get("metrics")
+            if not isinstance(metrics, dict):
+                summary_errors.append(f"summary line {index}: invalid receipt metrics")
+                continue
+            for field in SUMMARY_FIELDS:
+                expected = record.get(field, metrics.get(field, 0))
+                if row.get(field) != (None if expected is None else str(expected)):
+                    summary_errors.append(f"summary line {index}: {field} differs from receipt")
         if len(rows) != len(expected_keys) or summary_keys != expected_set:
             summary_errors.append(f"summary rows={len(rows)} expected={len(expected_keys)}")
     except (OSError, csv.Error, TypeError, ValueError) as error:

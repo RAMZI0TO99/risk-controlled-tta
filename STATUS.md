@@ -605,23 +605,26 @@ selection manifests under
 The fail-closed audit passed 15 checks. It found one consistent clean Git
 revision, 300 unique receipts, one fixed target ID set across all seeds and
 orders, valid selection-manifest hashes, finite metrics, zero accepted OOD
-items, zero OOD updates, and zero OOD cache occupancy. All 135 gated rows with
-contamination remain safe rejections. The current anchor-constrained scale
-4.0 setting produced no known-label prediction changes in this bounded sample,
-so the locked `change_or_safe_rejection` policy passes through its safe-
-rejection branch. This conservative behavior remains a limitation to review
-before held-out evaluation.
+items, zero OOD updates, and zero OOD cache occupancy. The original development
+audit counted zero OOD admissions and updates as safe rejection. That check
+does not establish whether known items were rejected before adaptation.
 
 The full corruption matrix was generated at commit
 `b71e06763db9f39fd0c4cb947648ad8b99683829`. It contains 1,500 receipts and
 passes the 16-check audit at
-`results/dev_matrix/v0.4_corruption_cifar100/receipt_audit.json`. The exact
-review commands and limitations are recorded in `V0.4_REVIEW_PACKET.md`.
+`results/dev_matrix/v0.4_corruption_cifar100/receipt_audit.json`.
+
+**Decision on 2026-12-27 — keep held-out evaluation closed.** Replaying the
+prepared change rule on the archived development measurements gives 45 passes
+and 705 failures across 750 gated streams. No known top-1 prediction changed,
+including in the 300 streams with known updates. All OOD safety counts were
+zero. The archived run lacks the per-example outputs needed for paired
+confidence intervals and Holm correction. See [the review packet](V0.4_REVIEW_PACKET.md)
+for the command, evidence limits and required follow-up.
 
 ## v0.4 held-out lock preparation
 
-The prepared held-out lock is on draft PR #12 at commit
-`46dc86dc3c18eb0b40e6f671b949e622a97b9e62`.
+Draft PR #12 contains the prepared held-out lock.
 `configs/splits/cifar100_heldout_split.json` contains the 5,000 indices from
 the unused partition of the development CIFAR-100 split. Its manifest SHA is
 `11cd944f02a68a3cbb893b68b5da7c0025ba4016760d14e14f323d84a69c470d`, and its
@@ -630,16 +633,16 @@ file SHA is
 
 The held-out lock is
 `configs/v0.4.0_heldout_lock.yaml` with lock SHA
-`416d42238d4832095b82afce4a28e34096f0a3d4f44838abd6fd5e33ae805512`. It
+`7b453d76741202464f5426b9001523dfddcf3a6b7be96909f1d1bad3e37e1ca3`. It
 binds the v0.4 development lock, prompt mapping, both split manifests, the
-three OOD pool sources, the CIFAR-100 archive, and the held-out evaluator.
+three OOD pool sources, the CIFAR-100 archive, the OpenCLIP checkpoint,
+`uv.lock`, the evaluator, and the shared prediction-change policy.
 Its status is `prepared` and `evaluation_allowed` is `false`.
 
 `uv run python scripts/run_v04_heldout.py --dry-run` returns `CLOSED` without
-requiring external datasets. The `--preflight` path verifies all materialized
-external inputs and reports the expected matrix without loading the model or
-writing receipts. A normal held-out invocation fails closed before loading the
-model when its external inputs are absent. The held-out audit script also
+requiring external datasets. The `--preflight` path reports `INPUTS_VERIFIED`
+after checking the bound inputs without loading the model or writing receipts.
+The prepared lock refuses execution before model loading. The held-out audit also
 requires an explicitly opened lock. No held-out receipts have been generated.
 
 The OOD selection scopes are now documented in `V0.4_OOD_SELECTION.md`. The
@@ -653,10 +656,8 @@ receipts or open the held-out lock.
 The v0.4 lock also received a line-ending repair documented in
 `V0.4_LINE_ENDINGS.md`. All lock-bound source files are now LF in the clean
 checkout, and the development lock SHA is
-`9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279`. The
-prepared held-out lock is
-`416d42238d4832095b82afce4a28e34096f0a3d4f44838abd6fd5e33ae805512` and
-remains closed. Bounded receipts must be regenerated at the repaired commit.
+`9d7f9d34b9fc613b955e29ed0f2d5f6ea0237774a70ec394165f4ede3a981279`.
+The corruption matrix above already uses this repaired development lock.
 
 The held-out verifier now recomputes the locked target count, parent-file and
 manifest hashes, label range, and split disjointness. The held-out audit is
@@ -666,8 +667,9 @@ change-or-safe-rejection policy.
 
 ## Next actions
 
-1. Obtain an independent review of PR #11's development receipts and PR #12's
-   held-out lock before changing the held-out status.
-2. Keep the held-out evaluator closed until both reviews and the final lock
-   update pass. The v0.3.1 release and all prior release artifacts remain
-   immutable.
+1. Define a separate development run with one shared acceptance rule, explicit
+   input hashes, mandatory five-seed coverage, and paired per-example outputs.
+2. Check the method on development data only. Preserve all three zero-OOD
+   limits and recompute paired intervals and Holm corrections from those outputs.
+3. Review the new evidence and both draft PRs independently before any
+   held-out decision. Preserve the existing receipts and public releases.

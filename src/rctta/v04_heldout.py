@@ -47,9 +47,12 @@ def verify_v04_heldout_lock(
         raise TypeError("v0.4 held-out lock is missing provenance")
     if provenance.get("lock_sha256") != heldout_lock_hash(lock):
         raise ValueError("v0.4 held-out lock self-hash does not match")
-    if require_locked and (
-        lock.get("status") != "locked" or lock.get("heldout", {}).get("evaluation_allowed") is not True
-    ):
+    heldout = lock.get("heldout")
+    if not isinstance(heldout, dict):
+        raise TypeError("v0.4 held-out contract is missing")
+    if heldout.get("evaluation_allowed") is not (lock["status"] == "locked"):
+        raise ValueError("v0.4 held-out evaluation_allowed must be explicit and match status")
+    if require_locked and lock["status"] != "locked":
         raise ValueError("v0.4 held-out evaluation is closed by the lock")
 
     parent = lock.get("parent_protocol_lock")
@@ -71,6 +74,8 @@ def verify_v04_heldout_lock(
     code_files = provenance.get("code_files")
     if not isinstance(code_files, list) or not code_files:
         raise ValueError("v0.4 held-out code_files is missing")
+    if "src/rctta/protocol.py" not in code_files:
+        raise ValueError("v0.4 held-out prediction-change policy code is not bound")
     for relative_path in code_files:
         _repo_path(root_path, relative_path, "held-out code file")
     if code_sha256(root_path, tuple(str(path) for path in code_files)) != provenance.get("code_sha256"):
@@ -99,11 +104,29 @@ def verify_v04_heldout_lock(
     artifacts = provenance.get("artifacts")
     if not isinstance(artifacts, dict) or not artifacts:
         raise ValueError("v0.4 held-out artifact hashes are missing")
-    if verify_external_inputs:
-        for relative_path, expected_hash in artifacts.items():
-            artifact_path = _repo_path(root_path, relative_path, "held-out artifact")
-            if file_sha256(artifact_path) != expected_hash:
-                raise ValueError(f"v0.4 held-out artifact hash mismatch: {relative_path}")
+    # The development lock points to the exact bootstrap that supplied the weights.
+    ancestor = parent_lock["parent_protocol_lock"]
+    ancestor_path = _repo_path(root_path, ancestor["path"], "bootstrap lock")
+    if file_sha256(ancestor_path) != ancestor["file_sha256"]:
+        raise ValueError("v0.4 held-out bootstrap lock file hash does not match")
+    bootstrap = _load_yaml(ancestor_path)["bootstrap"]
+    dependency = bootstrap["dependency_lock"]
+    weights = [item for item in bootstrap["external_artifacts"] if item["id"] == "openclip_vit_b16_openai"]
+    if len(weights) != 1 or provenance.get("model_checkpoint") != weights[0]["relative_path"]:
+        raise ValueError("v0.4 held-out model checkpoint differs from the bootstrap")
+    required = {
+        **parent_lock["provenance"]["artifacts"],
+        dependency["path"]: dependency["sha256"],
+        weights[0]["relative_path"]: weights[0]["sha256"],
+    }
+    if artifacts != required:
+        raise ValueError("v0.4 held-out artifact bindings differ from the bootstrap or parent")
+    for relative_path, expected_hash in artifacts.items():
+        artifact_path = _repo_path(root_path, relative_path, "held-out artifact")
+        if not verify_external_inputs and relative_path != dependency["path"]:
+            continue
+        if file_sha256(artifact_path) != expected_hash:
+            raise ValueError(f"v0.4 held-out artifact hash mismatch: {relative_path}")
 
     prompt_mapping = lock.get("prompt_mapping")
     if not isinstance(prompt_mapping, dict):
@@ -120,9 +143,6 @@ def verify_v04_heldout_lock(
     if lock.get("stream_orders") != ["random", "class_blocks", "dirichlet"]:
         raise ValueError("v0.4 held-out stream orders are incorrect")
 
-    heldout = lock.get("heldout")
-    if not isinstance(heldout, dict):
-        raise TypeError("v0.4 held-out contract is missing")
     scenarios = heldout.get("scenarios")
     if scenarios != [
         "clean",
@@ -140,9 +160,6 @@ def verify_v04_heldout_lock(
         raise ValueError("v0.4 held-out OOD selection offset is incorrect")
     if tuple(float(level) for level in heldout.get("ood_contamination_levels", [])) != (0.05, 0.1, 0.2):
         raise ValueError("v0.4 held-out OOD contamination levels are incorrect")
-    if heldout.get("evaluation_allowed") not in {False, True}:
-        raise ValueError("v0.4 held-out evaluation_allowed must be explicit")
-
     target_count = int(heldout.get("target_count", -1))
     if target_count <= 0:
         raise ValueError("v0.4 held-out target count must be positive")

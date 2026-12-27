@@ -32,6 +32,11 @@ from rctta.v04_heldout import heldout_lock_hash, verify_v04_heldout_lock
 OOD_SOURCES = ("eurosat", "oxford_iiit_pet", "cifar10")
 CONTAMINATION_LEVELS = (0.05, 0.10, 0.20)
 TARGET_SCENARIOS = ("clean", "blur_s5", "noise_s5", "jpeg_s5", "low_light_s5")
+SUMMARY_FIELDS = (
+    "dataset", "method", "scenario", "contamination", "ood_source", "stream_order", "seed",
+    "known_count", "ood_count", "accuracy", "macro_f1", "ece", "brier", "updated_ood_count",
+    "accepted_ood_count", "ood_cache_occupancy", "final_prototype_drift",
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -192,9 +197,8 @@ def main() -> int:
         print(
             json.dumps(
                 {
-                    "status": "READY_TO_OPEN"
-                    if lock["status"] == "prepared" and lock["heldout"]["evaluation_allowed"] is False
-                    else "OPEN_LOCK_VERIFIED",
+                    "status": "INPUTS_VERIFIED",
+                    "lock_status": lock["status"],
                     "evaluation_allowed": lock["heldout"]["evaluation_allowed"],
                     "external_inputs_verified": True,
                     "lock_sha256": lock_hash,
@@ -217,13 +221,13 @@ def main() -> int:
     selection_dir.mkdir(parents=True, exist_ok=False)
 
     data_root = root / config["project"]["data_root"]
-    known_info = load_v03_dataset("cifar100", data_root, None, download=False)
+    raw_target = load_v03_dataset("cifar100", data_root, None, download=False)
     base_split_path = root / "configs/splits/cifar100_split.json"
     heldout_split_path = root / lock["heldout"]["source_split_manifest"]
     base_calibration, _, _, base_split_hash = load_split_manifest(
         base_split_path,
         dataset="cifar100",
-        labels=known_info.labels,
+        labels=raw_target.labels,
         split_seed=int(config["datasets"]["split_seed"]),
         calibration_fraction=float(config["datasets"]["calibration_fraction"]),
         target_fraction=float(config["datasets"]["target_fraction"]),
@@ -232,17 +236,18 @@ def main() -> int:
     target_indices = np.asarray(heldout_manifest["heldout_indices"], dtype=np.int64)
     if len(target_indices) != int(lock["heldout"]["target_count"]):
         raise ValueError("held-out target count does not match the lock")
-    target_labels_all = np.asarray(known_info.labels, dtype=np.int64)
+    target_labels_all = np.asarray(raw_target.labels, dtype=np.int64)
     target_labels = target_labels_all[target_indices]
 
     clip = FrozenCLIP.load(
         model_name=config["model"]["name"],
-        pretrained=config["model"]["pretrained"],
+        pretrained=str(root / lock["provenance"]["model_checkpoint"]),
         device=config["model"]["device"],
         precision=config["model"]["precision"],
         force_quick_gelu=config["model"]["force_quick_gelu"],
         cache_dir=root / ".cache" / "open_clip",
     )
+    known_info = load_v03_dataset("cifar100", data_root, clip.preprocess, download=False)
     text_features_tensor = clip.encode_text(known_info.class_names)
     text_features = text_features_tensor.detach().float().cpu().numpy()
     calibration = _encode(
@@ -264,7 +269,6 @@ def main() -> int:
         min_pseudolabel_precision=float(config["adaptation"]["min_pseudolabel_precision"]),
         known_ood_scores=embedding_ood_scores(calibration["features"], text_features),
     )
-    known_info = load_v03_dataset("cifar100", data_root, clip.preprocess, download=False)
     known_clean = _encode(
         clip,
         known_info.dataset,
@@ -273,8 +277,6 @@ def main() -> int:
         batch_size=args.batch_size,
         num_workers=args.num_workers,
     )
-    raw_target = load_v03_dataset("cifar100", data_root, None, download=False)
-
     source_manifest_path = root / lock["heldout"]["ood_pool_manifests"][0]
     source_manifest = json.loads(source_manifest_path.read_text(encoding="utf-8"))
     offset = int(config["heldout"]["ood_selection_seed_offset"])
@@ -462,13 +464,12 @@ def main() -> int:
                         records.append(record)
                         _write_json(receipt_dir / f"{record_method}__{stem}.json", record)
 
-    fields = ["method", "scenario", "contamination", "ood_source", "stream_order", "seed", "known_count", "ood_count", "accuracy", "macro_f1", "ece", "brier", "updated_ood_count", "accepted_ood_count", "ood_cache_occupancy", "final_prototype_drift"]
     with (output / "summary.csv").open("w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields)
+        writer = csv.DictWriter(handle, fieldnames=SUMMARY_FIELDS)
         writer.writeheader()
         for record in records:
             metrics = record["metrics"]
-            writer.writerow({field: record.get(field, metrics.get(field, 0)) for field in fields})
+            writer.writerow({field: record.get(field, metrics.get(field, 0)) for field in SUMMARY_FIELDS})
     _write_json(
         output / "run_manifest.json",
         {
