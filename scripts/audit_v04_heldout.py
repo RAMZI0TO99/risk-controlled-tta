@@ -452,6 +452,7 @@ def main() -> int:
         "receipt_revisions": sorted(revisions),
     }
     output = receipts_root / "heldout_audit.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(json.dumps(audit, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     print(
         json.dumps(

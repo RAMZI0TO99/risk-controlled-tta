@@ -46,6 +46,25 @@ def test_heldout_audit_direct_entry_point_is_importable() -> None:
     assert "--receipts-root" in result.stdout
 
 
+def test_heldout_audit_missing_receipts_root_reports_fail_closed(tmp_path: Path) -> None:
+    receipts_root = tmp_path / "missing_receipts"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(ROOT / "scripts" / "audit_v04_heldout.py"),
+            "--receipts-root",
+            str(receipts_root),
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 1
+    assert '"status": "FAIL"' in result.stdout
+    assert (receipts_root / "heldout_audit.json").is_file()
+
+
 def test_heldout_dry_run_and_preflight_are_mutually_exclusive() -> None:
     with pytest.raises(ValueError, match="cannot be combined"):
         _load_contract(
